@@ -20,19 +20,6 @@
             (input)="onSearchInput($any($event.target).value)" placeholder="Subject, destination, or requester..." />
         </div>
       </div>
-      @if (viewMode === 'manager') {
-      <div class="filter-field">
-        <label for="missionStatusFilter" class="filter-field__label">Status</label>
-        <select id="missionStatusFilter" class="form-control status-select" [value]="activeSection"
-          (change)="selectTab($any($event.target).value)">
-          <option value="all">All ({{ totalMissionsCount }})</option>
-          <option value="pending">{{ pendingLabel }} ({{ pendingMissions.length }})</option>
-          <option value="approved">Approved ({{ approvedMissions.length }})</option>
-          <option value="completed">Reimbursed ({{ completedMissions.length }})</option>
-          <option value="rejected">Rejected ({{ rejectedMissions.length }})</option>
-        </select>
-      </div>
-      }
       <div class="filter-field">
         <label for="missionDateFilter" class="filter-field__label">Start date</label>
         <div class="date-filter">
@@ -62,52 +49,61 @@
     </div>
   </header>
 
-  @if (viewMode === 'requester') {
   <div class="pipeline-section">
     <span class="filter-field__label">Filter by mission stage</span>
-    <div class="mission-pipeline">
-      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'all'" (click)="selectTab('all')">
-        <span class="pipeline-step__count">{{ totalMissionsCount }}</span>
-        <span class="pipeline-step__label">All</span>
-      </button>
-      <button type="button" class="pipeline-step pipeline-step--rejected" [class.is-active]="activeSection === 'rejected'" (click)="selectTab(activeSection === 'rejected' ? 'all' : 'rejected')">
-        <span class="pipeline-step__count">{{ rejectedMissions.length }}</span>
-        <span class="pipeline-step__label">Rejected</span>
-      </button>
-    </div>
-    <nav class="mission-pipeline" aria-label="Filter by mission stage">
-      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'pending'" (click)="selectTab(activeSection === 'pending' ? 'all' : 'pending')">
+      <nav class="mission-pipeline" aria-label="Filter by mission stage">
+        <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'all'"
+          (click)="selectTab('all')">
+          <span class="pipeline-step__count">{{ totalMissionsCount }}</span>
+          <span class="pipeline-step__label">All</span>
+        </button>
+      <span class="pipeline-divider" aria-hidden="true"></span>
+      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'pending'"
+        (click)="selectTab(activeSection === 'pending' ? 'all' : 'pending')">
         <span class="pipeline-step__count">{{ pendingMissions.length }}</span>
-        <span class="pipeline-step__label">Awaiting Approval</span>
+        <span class="pipeline-step__label">{{ pendingLabel }}</span>
       </button>
       <span class="pipeline-arrow" aria-hidden="true">›</span>
-      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'approved'" (click)="selectTab(activeSection === 'approved' ? 'all' : 'approved')">
+      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'approved'"
+        (click)="selectTab(activeSection === 'approved' ? 'all' : 'approved')">
         <span class="pipeline-step__count">{{ approvedMissions.length }}</span>
         <span class="pipeline-step__label">Approved</span>
       </button>
+      @if (viewMode === 'requester') {
       <span class="pipeline-arrow" aria-hidden="true">›</span>
-      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'active'" (click)="selectTab(activeSection === 'active' ? 'all' : 'active')">
+      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'active'"
+        (click)="selectTab(activeSection === 'active' ? 'all' : 'active')">
         <span class="pipeline-step__count">{{ activeMissions.length }}</span>
         <span class="pipeline-step__label">Active</span>
       </button>
       <span class="pipeline-arrow" aria-hidden="true">›</span>
-      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'to-reimburse'" (click)="selectTab(activeSection === 'to-reimburse' ? 'all' : 'to-reimburse')">
+      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'to-reimburse'"
+        (click)="selectTab(activeSection === 'to-reimburse' ? 'all' : 'to-reimburse')">
         <span class="pipeline-step__count">{{ readyForRefundMissions.length }}</span>
         <span class="pipeline-step__label">Ready for Refund</span>
       </button>
       <span class="pipeline-arrow" aria-hidden="true">›</span>
-      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'refund-review'" (click)="selectTab(activeSection === 'refund-review' ? 'all' : 'refund-review')">
+      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'refund-review'"
+        (click)="selectTab(activeSection === 'refund-review' ? 'all' : 'refund-review')">
         <span class="pipeline-step__count">{{ refundReviewMissions.length }}</span>
         <span class="pipeline-step__label">Awaiting Refund</span>
       </button>
+      }
       <span class="pipeline-arrow" aria-hidden="true">›</span>
-      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'completed'" (click)="selectTab(activeSection === 'completed' ? 'all' : 'completed')">
+      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'completed'"
+        (click)="selectTab(activeSection === 'completed' ? 'all' : 'completed')">
         <span class="pipeline-step__count">{{ completedMissions.length }}</span>
         <span class="pipeline-step__label">Reimbursed</span>
       </button>
+      <span class="pipeline-divider" aria-hidden="true"></span>
+      <button type="button" class="pipeline-step pipeline-step--rejected"
+        [class.is-active]="activeSection === 'rejected'"
+        (click)="selectTab(activeSection === 'rejected' ? 'all' : 'rejected')">
+        <span class="pipeline-step__count">{{ rejectedMissions.length }}</span>
+        <span class="pipeline-step__label">Rejected</span>
+      </button>
     </nav>
   </div>
-  }
 
   <div class="mission-list">
     @if (isLoadingMissions()) {
@@ -280,7 +276,8 @@
         <div class="detail-grid">
           <div class="detail-item">
             <span class="label">Requester</span>
-            <span class="value">{{ selectedMission.requesterName }} {{ selectedMission.requesterSurname }}@if (selectedMission.requesterId === currentUserId) { (You) }</span>
+            <span class="value">{{ selectedMission.requesterName }} {{ selectedMission.requesterSurname }}@if
+              (selectedMission.requesterId === currentUserId) { (You) }</span>
           </div>
           <div class="detail-item">
             <span class="label">Email</span>
@@ -409,7 +406,8 @@
             ends.' }}</p>
           <button class="btn" type="button" [disabled]="isCreatingRefund()"
             (click)="createAndGoToRefund(selectedMission.id)">
-            {{ isCreatingRefund() ? 'Opening...' : (isMissionEnded(selectedMission) ? 'Start Refund Request →' : 'Upload Receipts →') }}
+            {{ isCreatingRefund() ? 'Opening...' : (isMissionEnded(selectedMission) ? 'Start Refund Request →' : 'Upload
+            Receipts →') }}
           </button>
         </div>
         }
