@@ -1315,3 +1315,4 @@
 
 .mission-pipeline { width: 100%; flex-wrap: nowrap; overflow-x: auto; justify-content: safe center; gap: 4px; }
 .pipeline-step { padding: 4px 8px; gap: 5px; &__label { font-size: 0.78rem; } &__count { min-width: 18px; height: 18px; font-size: 0.7rem; } }
+.detail-sheet .btn { border-radius: var(--radius-md); }
