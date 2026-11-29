@@ -21,6 +21,7 @@ from app.db.refund_request import RefundRequest
 from main import app
 
 import json
+import pypdf
 from unittest.mock import AsyncMock, MagicMock, patch
 from PIL import Image
 from app.api.deps import get_receipt_ai_service
@@ -1977,6 +1978,56 @@ async def test_quick_upload_receipt_validation_errors(
     )
     assert resp_corrupt.status_code == 400
 
+    resp_corrupt_pdf = await client.post(
+        f"/api/v1/refunds/{refund_id}/receipts/quick-upload",
+        files={"file": ("broken.pdf", io.BytesIO(b"not-a-valid-pdf"), "application/pdf")},
+    )
+    assert resp_corrupt_pdf.status_code == 400
+
+    resp_too_large = await client.post(
+        f"/api/v1/refunds/{refund_id}/receipts/quick-upload",
+        files={"file": ("huge.jpg", io.BytesIO(b"x" * (10 * 1024 * 1024 + 1)), "image/jpeg")},
+    )
+    assert resp_too_large.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_quick_upload_receipt_pdf_happy_path(client: AsyncClient, db_session: AsyncSession, requester: User):
+    mission = await create_mission(db_session, requester.id, started=True, ended=False)
+    refund_id = UUID((await client.post("/api/v1/refunds", json={"missionId": str(mission.id)})).json()["id"])
+
+    # genera un pdf valido di 1 pagina per superare la validazione validate_pdf
+    writer = pypdf.PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    pdf_buf = io.BytesIO()
+    writer.write(pdf_buf)
+    valid_pdf_bytes = pdf_buf.getvalue()
+
+    ollama_output = {
+        "category": "MEALS",
+        "subtype": "MEALS_EXPENSE",
+        "amount": 25.00,
+        "currency": "EUR",
+        "description": "Business dinner",
+    }
+
+    with (
+        patch("app.services.refund_service.minio_client") as mock_minio,
+        patch("app.services.receipt_ai_service.extract_pdf_content", return_value=("Receipt PDF text with enough characters", None)),
+        patch("app.services.receipt_ai_service.ReceiptAIService._query_ollama", new=AsyncMock(return_value=ollama_output)),
+    ):
+        mock_minio.put_object.return_value = None
+        response = await client.post(
+            f"/api/v1/refunds/{refund_id}/receipts/quick-upload",
+            files={"file": ("ticket.pdf", io.BytesIO(valid_pdf_bytes), "application/pdf")},
+        )
+
+    assert response.status_code == 201
+    item = response.json()
+    assert item["receiptOriginalFilename"] == "ticket.pdf"
+    assert item["needsReview"] is True
+    assert mock_minio.put_object.call_count == 1
+
 
 @pytest.mark.asyncio
 async def test_quick_upload_receipt_security_unauthorized_and_forbidden(client: AsyncClient, db_session: AsyncSession, requester: User, other_user: User):
@@ -2020,3 +2071,39 @@ async def test_quick_upload_receipt_business_errors(
         files={"file": ("receipt.jpg", io.BytesIO(_make_jpeg_bytes()), "image/jpeg")},
     )
     assert resp_submitted.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_quick_upload_receipt_exceeds_estimated_cost_cleans_up_minio(
+    client: AsyncClient, db_session: AsyncSession, requester: User
+):
+    mission = await create_mission(db_session, requester.id, started=True, ended=False)
+    refund_id = UUID((await client.post("/api/v1/refunds", json={"missionId": str(mission.id)})).json()["id"])
+
+    over_budget_ollama = {
+        "category": "MEALS",
+        "subtype": "MEALS_EXPENSE",
+        "amount": 300.00,
+        "currency": "EUR",
+        "description": "Expensive dinner",
+    }
+
+    with (
+        patch("app.services.refund_service.minio_client") as mock_minio,
+        patch("app.services.receipt_ai_service.ReceiptAIService._sync_ocr", return_value=("OCR", ["OCR"], 0.9)),
+        patch("app.services.receipt_ai_service.ReceiptAIService._query_ollama", new=AsyncMock(return_value=over_budget_ollama)),
+    ):
+        mock_minio.put_object.return_value = None
+        mock_minio.remove_object.return_value = None
+        response = await client.post(
+            f"/api/v1/refunds/{refund_id}/receipts/quick-upload",
+            files={"file": ("expensive.jpg", io.BytesIO(_make_jpeg_bytes()), "image/jpeg")},
+        )
+
+    assert response.status_code == 400
+    assert "estimated cost" in response.json()["message"].lower()
+    assert mock_minio.put_object.call_count == 1
+    assert mock_minio.remove_object.call_count == 1
+
+    refund = (await db_session.execute(select(RefundRequest).where(RefundRequest.id == refund_id))).scalar_one()
+    assert refund.total_requested_amount == Decimal("0.00")

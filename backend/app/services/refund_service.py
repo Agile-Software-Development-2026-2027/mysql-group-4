@@ -750,16 +750,23 @@ class RefundService:
             await self._cleanup_minio_objects(uploaded_object_names)
             raise
 
+    @staticmethod
+    def validate_pdf(data: bytes) -> int:
+        import pypdf
+        reader = pypdf.PdfReader(io.BytesIO(data))
+        return len(reader.pages)
+
     async def process_single_receipt(self,refund_request_id: UUID, file: UploadFile, user: User,currency_service: CurrencyConversionService,receipt_ai_service: ReceiptAIService) -> RefundItemDTO:
         content_type = (file.content_type or "").lower()
-        safe_original_filename = Path(file.filename).name if file.filename else f"receipt_{uuid4()}.jpg"
-        lower_name = safe_original_filename.lower()
-        is_pdf = content_type == "application/pdf" or lower_name.endswith(".pdf")
+        raw_filename = Path(file.filename).name if file.filename else ""
+        is_pdf = content_type == "application/pdf" or raw_filename.lower().endswith(".pdf")
         is_image = content_type.startswith("image/") or any(
-            lower_name.endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".webp")
+            raw_filename.lower().endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".webp")
         )
         if not is_image and not is_pdf:
             raise RefundItemCreateError("Only PDF, JPEG, PNG, or WEBP receipt files are accepted.")
+
+        safe_original_filename = raw_filename or f"receipt_{uuid4()}.{'pdf' if is_pdf else 'jpg'}"
 
         refund_request = await self.refund_repository.find_by_id(self.session, refund_request_id)
         if not refund_request:
@@ -775,7 +782,15 @@ class RefundService:
         if len(raw_bytes) > MAX_RECEIPT_FILE_SIZE:
             raise RefundItemCreateError("Receipt file exceeds the maximum allowed size of 10MB.")
 
-        if not is_pdf:
+        if is_pdf:
+            try:
+                page_count = await anyio.to_thread.run_sync(self.validate_pdf, raw_bytes)
+            except Exception as exc:
+                logger.warning("Invalid or corrupted PDF during single receipt upload: %s", exc)
+                raise RefundItemCreateError("Uploaded PDF file is corrupted or unreadable.")
+            if page_count < 1:
+                raise RefundItemCreateError("Uploaded PDF contains no pages.")
+        else:
             try:
                 with Image.open(io.BytesIO(raw_bytes)) as img:
                     img.verify()

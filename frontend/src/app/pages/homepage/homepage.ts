@@ -101,7 +101,15 @@ export class Homepage implements OnInit, OnDestroy {
       return;
     }
 
-    this.selectedReceiptsCount.set(validFiles.length);
+    const skipped = files.length - validFiles.length;
+    if (skipped > 0) {
+      this.toastService.showWarning(
+        `${skipped} ${skipped === 1 ? 'file was' : 'files were'} skipped (unsupported format, empty, or exceeds 10MB).`,
+        'Some Files Skipped'
+      );
+    }
+
+    this.selectedReceiptsCount.set(0);
     this.isMobileUploading.set(true);
     let uploaded = 0;
     let failed = 0;
@@ -126,6 +134,7 @@ export class Homepage implements OnInit, OnDestroy {
         },
         complete: () => {
           this.isMobileUploading.set(false);
+          this.selectedReceiptsCount.set(uploaded);
           if (uploaded > 0) {
             this.toastService.showSuccess(
               `${uploaded} ${uploaded === 1 ? 'receipt' : 'receipts'} uploaded and processed. Review them before submitting.`,
