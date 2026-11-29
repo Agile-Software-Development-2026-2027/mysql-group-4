@@ -290,21 +290,16 @@
   align-items: center;
   padding: 4px 10px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--color-border-subtle);
-  background: var(--color-surface-hover);
-  color: var(--color-text);
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
   white-space: nowrap;
 
-
-  &--rejected {
-    background: var(--color-primary-tint);
-    border-color: rgba(190, 14, 1, 0.2);
-    color: var(--color-primary);
-  }
+  &--pending, &--refund-review { background: var(--color-warning-tint); color: var(--color-warning); }
+  &--approved, &--to-reimburse { background: #e8f2fc; color: #0b5cab; }
+  &--completed { background: var(--color-success-tint); color: var(--color-success); }
+  &--rejected { background: var(--color-primary-tint); color: var(--color-primary); }
 }
 
 .empty-state {
