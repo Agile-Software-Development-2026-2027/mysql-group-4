@@ -30,6 +30,7 @@ export class MissionReview implements OnInit {
 
   pendingMissions: MissionDTO[] = [];
   approvedMissions: MissionDTO[] = [];
+  readyForRefundMissions: MissionDTO[] = [];
   refundReviewMissions: MissionDTO[] = [];
   completedMissions: MissionDTO[] = [];
   rejectedMissions: MissionDTO[] = [];
@@ -72,7 +73,7 @@ export class MissionReview implements OnInit {
 
   get totalMissionsCount(): number {
     return this.pendingMissions.length + this.approvedMissions.length +
-      (this.viewMode === 'requester' ? this.refundReviewMissions.length : 0) +
+      (this.viewMode === 'requester' ? this.readyForRefundMissions.length + this.refundReviewMissions.length : 0) +
       this.completedMissions.length + this.rejectedMissions.length;
   }
 
@@ -84,7 +85,10 @@ export class MissionReview implements OnInit {
     const groups: { key: string; label: string; items: MissionDTO[] }[] = [
       { key: 'pending', label: this.pendingLabel, items: this.pendingMissions },
       { key: 'approved', label: 'Approved', items: this.approvedMissions },
-      ...(this.viewMode === 'requester' ? [{ key: 'refund-review', label: 'Awaiting Refund', items: this.refundReviewMissions }] : []),
+      ...(this.viewMode === 'requester' ? [
+        { key: 'to-reimburse', label: 'Ready for Refund', items: this.readyForRefundMissions },
+        { key: 'refund-review', label: 'Awaiting Refund', items: this.refundReviewMissions },
+      ] : []),
       { key: 'completed', label: 'Reimbursed', items: this.completedMissions },
       { key: 'rejected', label: 'Rejected', items: this.rejectedMissions },
     ];
@@ -115,6 +119,7 @@ export class MissionReview implements OnInit {
 
   getStatusMeta(mission: MissionDTO): { key: string; label: string } {
     if (this.refundReviewMissions.some((m) => m.id === mission.id)) return { key: 'refund-review', label: 'Awaiting Refund' };
+    if (this.readyForRefundMissions.some((m) => m.id === mission.id)) return { key: 'to-reimburse', label: 'Ready for Refund' };
     switch (mission.status) {
       case 'PENDING': return { key: 'pending', label: this.pendingLabel };
       case 'ACCEPTED': return { key: 'approved', label: 'Approved' };
@@ -173,6 +178,7 @@ export class MissionReview implements OnInit {
     this.isLoadingMissions.set(true);
     this.pendingMissions = [];
     this.approvedMissions = [];
+    this.readyForRefundMissions = [];
     this.refundReviewMissions = [];
     this.completedMissions = [];
     this.rejectedMissions = [];
@@ -212,6 +218,7 @@ export class MissionReview implements OnInit {
     const ended = missions.filter((mission) => this.isMissionEnded(mission));
     if (ended.length === 0) {
       this.approvedMissions = missions;
+      this.readyForRefundMissions = [];
       this.refundReviewMissions = [];
       this.isLoadingMissions.set(false);
       this.cdr.detectChanges();
@@ -228,8 +235,9 @@ export class MissionReview implements OnInit {
           .filter((refund) => refund?.status === RefundStatus.SUBMITTED)
           .map((refund) => refund!.missionId)
       );
-      this.approvedMissions = missions.filter((mission) => !inReview.has(mission.id));
-      this.refundReviewMissions = missions.filter((mission) => inReview.has(mission.id));
+      this.approvedMissions = missions.filter((m) => !this.isMissionEnded(m));
+      this.readyForRefundMissions = ended.filter((m) => !inReview.has(m.id));
+      this.refundReviewMissions = ended.filter((m) => inReview.has(m.id));
       this.isLoadingMissions.set(false);
       this.cdr.detectChanges();
     });
