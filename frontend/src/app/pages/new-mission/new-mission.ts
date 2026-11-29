@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal, OnDestroy } from '@angular/core';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
 import { DecimalPipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -42,6 +43,7 @@ export class NewMissionComponent implements OnDestroy {
   private locationService = inject(LocationService);
   private authService = inject(AuthService);
   private fundService = inject(FundService);
+  private sanitizer = inject(DomSanitizer);
 
   siteName = 'MYSOL';
   isSubmitted = signal(false);
@@ -52,9 +54,9 @@ export class NewMissionComponent implements OnDestroy {
   currentUser = this.authService.currentUser;
 
   missionTypes = [
-    { value: MissionType.RESEARCH, label: 'Research (Ricerca)' },
-    { value: MissionType.TRAINING, label: 'Training (Formazione)' },
-    { value: MissionType.TEACHING, label: 'Teaching (Didattica)' },
+    { value: MissionType.RESEARCH, label: 'Research' },
+    { value: MissionType.TRAINING, label: 'Training' },
+    { value: MissionType.TEACHING, label: 'Teaching' },
   ];
 
   fundSource = signal<'self' | 'other'>('self');
@@ -97,6 +99,9 @@ export class NewMissionComponent implements OnDestroy {
 
   // Allegati PDF
   selectedFiles: File[] = [];
+  readonly filesPageSize = 3;
+  filesPage = signal(1);
+  previewFile = signal<{ name: string; url: SafeResourceUrl; rawUrl: string } | null>(null);
 
   missionForm: FormGroup = this.fb.group(
     {
@@ -152,6 +157,7 @@ export class NewMissionComponent implements OnDestroy {
     this.dateSub?.unsubscribe();
     this.costSub?.unsubscribe();
     this.destroyMap();
+    this.closeFilePreview();
   }
 
   get selectedFile(): File | null {
@@ -401,6 +407,39 @@ export class NewMissionComponent implements OnDestroy {
   }
 
   // --- Logica Allegati Multipli ---
+  get totalFilePages(): number {
+    return Math.max(1, Math.ceil(this.selectedFiles.length / this.filesPageSize));
+  }
+
+  get paginatedFiles(): { file: File; index: number }[] {
+    const start = (this.filesPage() - 1) * this.filesPageSize;
+    return this.selectedFiles
+      .slice(start, start + this.filesPageSize)
+      .map((file, offset) => ({ file, index: start + offset }));
+  }
+
+  setFilesPage(page: number): void {
+    this.filesPage.set(Math.min(Math.max(1, page), this.totalFilePages));
+  }
+
+  openFilePreview(file: File): void {
+    this.closeFilePreview();
+    const rawUrl = URL.createObjectURL(file);
+    this.previewFile.set({
+      name: file.name,
+      url: this.sanitizer.bypassSecurityTrustResourceUrl(rawUrl),
+      rawUrl,
+    });
+  }
+
+  closeFilePreview(): void {
+    const current = this.previewFile();
+    if (current) {
+      URL.revokeObjectURL(current.rawUrl);
+      this.previewFile.set(null);
+    }
+  }
+
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     if (input.files && input.files.length > 0) {
@@ -410,7 +449,28 @@ export class NewMissionComponent implements OnDestroy {
       if (validPdfs.length !== files.length) {
         this.toastService.showError('Only PDFs accepted.', 'Invalid File');
       }
-      this.selectedFiles = [...this.selectedFiles, ...validPdfs];
+
+      const uniqueNew: File[] = [];
+      let duplicates = 0;
+      for (const file of validPdfs) {
+        const exists = [...this.selectedFiles, ...uniqueNew].some(
+          (f) => f.name.toLowerCase() === file.name.toLowerCase() && f.size === file.size
+        );
+        if (exists) {
+          duplicates++;
+        } else {
+          uniqueNew.push(file);
+        }
+      }
+
+      if (duplicates > 0) {
+        this.toastService.showError(
+          duplicates === 1 ? 'This document is already attached.' : `${duplicates} duplicate documents were skipped.`,
+          'Duplicate File'
+        );
+      }
+
+      this.selectedFiles = [...this.selectedFiles, ...uniqueNew];
       this.missionForm.patchValue({ documentFile: this.selectedFiles.length > 0 ? this.selectedFiles : null });
       this.missionForm.get('documentFile')?.markAsTouched();
       input.value = '';
@@ -419,6 +479,9 @@ export class NewMissionComponent implements OnDestroy {
 
   removeFile(index: number): void {
     this.selectedFiles.splice(index, 1);
+    if (this.filesPage() > this.totalFilePages) {
+      this.filesPage.set(this.totalFilePages);
+    }
     this.missionForm.patchValue({ documentFile: this.selectedFiles.length > 0 ? this.selectedFiles : null });
   }
 
