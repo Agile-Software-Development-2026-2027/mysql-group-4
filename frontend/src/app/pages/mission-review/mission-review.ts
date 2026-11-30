@@ -20,11 +20,17 @@ import { Topbar } from '../../components/topbar/topbar';
 })
 export class MissionReview implements OnInit {
   isDetailView = false;
-  activeSection = 'pending';
+  activeSection = 'all';
+  searchQuery = signal('');
+  dateFilterMode = signal<'day' | 'month' | 'year'>('day');
+  filterDate = signal('');
+  readonly pageSize = 6;
+  currentPage = signal(1);
   selectedMission: MissionDTO | null = null;
 
   pendingMissions: MissionDTO[] = [];
   approvedMissions: MissionDTO[] = [];
+  readyForRefundMissions: MissionDTO[] = [];
   refundReviewMissions: MissionDTO[] = [];
   completedMissions: MissionDTO[] = [];
   rejectedMissions: MissionDTO[] = [];
@@ -38,6 +44,7 @@ export class MissionReview implements OnInit {
 
   associatedRefund = signal<RefundRequestDTO | null>(null);
   isCreatingRefund = signal<boolean>(false);
+  isLoadingMissions = signal(true);
 
   documents = signal<any[]>([]);
   isLoadingDocuments = signal(false);
@@ -64,6 +71,64 @@ export class MissionReview implements OnInit {
     return this.viewMode === 'manager';
   }
 
+  get totalMissionsCount(): number {
+    return this.pendingMissions.length + this.approvedMissions.length +
+      (this.viewMode === 'requester' ? this.readyForRefundMissions.length + this.refundReviewMissions.length : 0) +
+      this.completedMissions.length + this.rejectedMissions.length;
+  }
+
+  get pendingLabel(): string {
+    return this.viewMode === 'manager' ? 'To Review' : 'Awaiting Approval';
+  }
+
+  get visibleMissions(): { mission: MissionDTO; statusKey: string; statusLabel: string }[] {
+    const groups: { key: string; label: string; items: MissionDTO[] }[] = [
+      { key: 'pending', label: this.pendingLabel, items: this.pendingMissions },
+      { key: 'approved', label: 'Approved', items: this.approvedMissions },
+      ...(this.viewMode === 'requester' ? [
+        { key: 'to-reimburse', label: 'Ready for Refund', items: this.readyForRefundMissions },
+        { key: 'refund-review', label: 'Awaiting Refund', items: this.refundReviewMissions },
+      ] : []),
+      { key: 'completed', label: 'Reimbursed', items: this.completedMissions },
+      { key: 'rejected', label: 'Rejected', items: this.rejectedMissions },
+    ];
+    const query = this.searchQuery().trim().toLowerCase();
+    const dateVal = this.filterDate().trim();
+    return groups
+      .filter((g) => this.activeSection === 'all' || this.activeSection === g.key)
+      .flatMap((g) => g.items.map((mission) => ({ mission, statusKey: g.key, statusLabel: g.label })))
+      .filter(({ mission }) => {
+        if (query && !`${mission.subject} ${mission.destination} ${mission.requesterName} ${mission.requesterSurname}`.toLowerCase().includes(query)) return false;
+        if (dateVal && !mission.startsAt.startsWith(dateVal)) return false;
+        return true;
+      });
+  }
+
+  get totalPages(): number { return Math.max(1, Math.ceil(this.visibleMissions.length / this.pageSize)); }
+
+  get paginatedMissions(): { mission: MissionDTO; statusKey: string; statusLabel: string }[] {
+    const start = (Math.min(this.currentPage(), this.totalPages) - 1) * this.pageSize;
+    return this.visibleMissions.slice(start, start + this.pageSize);
+  }
+
+  selectTab(tab: string): void { this.activeSection = tab; this.currentPage.set(1); }
+  onSearchInput(value: string): void { this.searchQuery.set(value); this.currentPage.set(1); }
+  onDateFilterModeChange(mode: 'day' | 'month' | 'year'): void { this.dateFilterMode.set(mode); this.filterDate.set(''); this.currentPage.set(1); }
+  onDateFilterChange(value: string): void { this.filterDate.set(value); this.currentPage.set(1); }
+  setPage(page: number): void { this.currentPage.set(Math.min(Math.max(1, page), this.totalPages)); }
+
+  getStatusMeta(mission: MissionDTO): { key: string; label: string } {
+    if (this.refundReviewMissions.some((m) => m.id === mission.id)) return { key: 'refund-review', label: 'Awaiting Refund' };
+    if (this.readyForRefundMissions.some((m) => m.id === mission.id)) return { key: 'to-reimburse', label: 'Ready for Refund' };
+    switch (mission.status) {
+      case 'PENDING': return { key: 'pending', label: this.pendingLabel };
+      case 'ACCEPTED': return { key: 'approved', label: 'Approved' };
+      case 'COMPLETED': return { key: 'completed', label: 'Reimbursed' };
+      case 'REJECTED': return { key: 'rejected', label: 'Rejected' };
+      default: return { key: 'pending', label: mission.status };
+    }
+  }
+
   constructor(
     private missionService: MissionService,
     private cdr: ChangeDetectorRef
@@ -73,8 +138,11 @@ export class MissionReview implements OnInit {
     this.route.queryParams.subscribe(params => {
       this.viewMode = params['view'] === 'requester' ? 'requester' : 'manager';
       this.pageTitle = this.viewMode === 'manager'
-        ? 'Mission Funds Management'
+        ? 'Approve Missions'
         : 'My Mission Requests';
+      this.activeSection = 'all';
+      this.searchQuery.set('');
+      this.filterDate.set('');
 
       this.returnToFundId = params['fundId'] ?? null;
       this.loadAllMissions();
@@ -107,39 +175,40 @@ export class MissionReview implements OnInit {
 
   loadAllMissions() {
     const myId = this.authService.getUser()?.id;
+    this.isLoadingMissions.set(true);
+    this.pendingMissions = [];
+    this.approvedMissions = [];
+    this.readyForRefundMissions = [];
+    this.refundReviewMissions = [];
+    this.completedMissions = [];
+    this.rejectedMissions = [];
+    const empty = of({ content: [] as MissionDTO[] });
 
     if (this.viewMode === 'manager') {
-      this.missionService.getPendingMissions(myId).subscribe(page => {
-        this.pendingMissions = page.content || [];
-        this.cdr.detectChanges();
-      });
-      this.missionService.getAcceptedMissions(myId).subscribe(page => {
-        this.approvedMissions = page.content || [];
-        this.cdr.detectChanges();
-      });
-      this.missionService.getCompletedMissions(myId).subscribe(page => {
-        this.completedMissions = page.content || [];
-        this.cdr.detectChanges();
-      });
-      this.missionService.getRejectedMissions(myId).subscribe(page => {
-        this.rejectedMissions = page.content || [];
+      forkJoin({
+        pending: this.missionService.getPendingMissions(myId).pipe(catchError(() => empty)),
+        approved: this.missionService.getAcceptedMissions(myId).pipe(catchError(() => empty)),
+        completed: this.missionService.getCompletedMissions(myId).pipe(catchError(() => empty)),
+        rejected: this.missionService.getRejectedMissions(myId).pipe(catchError(() => empty)),
+      }).subscribe(({ pending, approved, completed, rejected }) => {
+        this.pendingMissions = pending.content || [];
+        this.approvedMissions = approved.content || [];
+        this.completedMissions = completed.content || [];
+        this.rejectedMissions = rejected.content || [];
+        this.isLoadingMissions.set(false);
         this.cdr.detectChanges();
       });
     } else {
-      this.missionService.getMyPendingMissions().subscribe(page => {
-        this.pendingMissions = page.content || [];
-        this.cdr.detectChanges();
-      });
-      this.missionService.getMyAcceptedMissions().subscribe(page => {
-        this.splitByRefundStatus(page.content || []);
-      });
-      this.missionService.getMyCompletedMissions().subscribe(page => {
-        this.completedMissions = page.content || [];
-        this.cdr.detectChanges();
-      });
-      this.missionService.getMyRejectedMissions().subscribe(page => {
-        this.rejectedMissions = page.content || [];
-        this.cdr.detectChanges();
+      forkJoin({
+        pending: this.missionService.getMyPendingMissions().pipe(catchError(() => empty)),
+        approved: this.missionService.getMyAcceptedMissions().pipe(catchError(() => empty)),
+        completed: this.missionService.getMyCompletedMissions().pipe(catchError(() => empty)),
+        rejected: this.missionService.getMyRejectedMissions().pipe(catchError(() => empty)),
+      }).subscribe(({ pending, approved, completed, rejected }) => {
+        this.pendingMissions = pending.content || [];
+        this.completedMissions = completed.content || [];
+        this.rejectedMissions = rejected.content || [];
+        this.splitByRefundStatus(approved.content || []);
       });
     }
   }
@@ -149,7 +218,9 @@ export class MissionReview implements OnInit {
     const ended = missions.filter((mission) => this.isMissionEnded(mission));
     if (ended.length === 0) {
       this.approvedMissions = missions;
+      this.readyForRefundMissions = [];
       this.refundReviewMissions = [];
+      this.isLoadingMissions.set(false);
       this.cdr.detectChanges();
       return;
     }
@@ -164,8 +235,10 @@ export class MissionReview implements OnInit {
           .filter((refund) => refund?.status === RefundStatus.SUBMITTED)
           .map((refund) => refund!.missionId)
       );
-      this.approvedMissions = missions.filter((mission) => !inReview.has(mission.id));
-      this.refundReviewMissions = missions.filter((mission) => inReview.has(mission.id));
+      this.approvedMissions = missions.filter((m) => !this.isMissionEnded(m));
+      this.readyForRefundMissions = ended.filter((m) => !inReview.has(m.id));
+      this.refundReviewMissions = ended.filter((m) => inReview.has(m.id));
+      this.isLoadingMissions.set(false);
       this.cdr.detectChanges();
     });
   }
