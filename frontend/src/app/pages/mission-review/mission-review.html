@@ -255,20 +255,22 @@
           </div>
         </div>
 
-        @if (getLifecycleStep(selectedMission); as step) {
+        @let step = getLifecycleStep(selectedMission);
         <ol class="mission-stepper" aria-label="Mission progress">
           <li [class.is-done]="step > 1 || step === -1" [class.is-current]="step === 1">{{ pendingLabel }}</li>
           @if (step === -1) {
           <li class="is-rejected">Rejected</li>
+          } @else if (viewMode === 'manager') {
+          <li [class.is-done]="step >= 6" [class.is-current]="step >= 2 && step < 6">Approved</li>
+          <li [class.is-done]="step >= 6">Reimbursed</li>
           } @else {
           <li [class.is-done]="step > 2" [class.is-current]="step === 2">Approved</li>
           <li [class.is-done]="step > 3" [class.is-current]="step === 3">Active</li>
           <li [class.is-done]="step > 4" [class.is-current]="step === 4">Ready for Refund</li>
           <li [class.is-done]="step > 5" [class.is-current]="step === 5">Awaiting Refund</li>
-          <li [class.is-done]="step >= 6" [class.is-current]="step === 6">Reimbursed</li>
+          <li [class.is-done]="step >= 6">Reimbursed</li>
           }
         </ol>
-        }
       </div>
 
       <div class="detail-section">
@@ -283,7 +285,7 @@
             <span class="label">Email</span>
             <span class="value">{{ selectedMission.requesterEmail }}</span>
           </div>
-          @if (selectedMission.status === 'ACCEPTED' && associatedFundName()) {
+          @if ((selectedMission.status === 'ACCEPTED' || selectedMission.status === 'COMPLETED') && associatedFundName()) {
           <div class="detail-item">
             <span class="label">Associated Fund</span>
             <span class="value">{{ associatedFundName() }}</span>
@@ -317,7 +319,7 @@
       </div>
 
       <div class="detail-section">
-        <h2>Fund Manager Decision@if (viewMode === 'manager') { (You) }</h2>
+        <h2>Fund Manager Decision@if (viewMode === 'manager' && selectedMission.fundManagerId === currentUserId) { (You) }</h2>
         @if (canDecide(selectedMission)) {
         <div class="decision-form">
           <label for="managerNotes">Notes and reasons (optional):</label>

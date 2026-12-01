@@ -137,8 +137,11 @@ export class MissionReview implements OnInit {
   }
 
   getMissionDuration(mission: MissionDTO): string {
-    const ms = new Date(mission.endsAt).getTime() - new Date(mission.startsAt).getTime();
-    const days = Math.max(1, Math.ceil(ms / 86_400_000));
+    const s = new Date(mission.startsAt);
+    const e = new Date(mission.endsAt);
+    const startDay = new Date(s.getFullYear(), s.getMonth(), s.getDate());
+    const endDay = new Date(e.getFullYear(), e.getMonth(), e.getDate());
+    const days = Math.max(1, Math.round((endDay.getTime() - startDay.getTime()) / 86_400_000) + 1);
     return days === 1 ? '1 day' : `${days} days`;
   }
 
