@@ -4,18 +4,18 @@
   @if (isLoading()) {
     <header class="page-header">
       <div class="page-header__left">
-        <div class="sk sk-btn" style="border-radius: 50%; width: 36px; height: 36px;"></div>
+        <div class="sk sk-back"></div>
         <h1>Refund Receipts</h1>
       </div>
     </header>
     <section class="card refund-main-card" aria-busy="true" aria-label="Loading refund details">
       <div class="mission-overview">
-        <div class="sk" style="width: 220px; height: 28px; margin: 0 auto 16px;"></div>
+        <div class="sk sk-title"></div>
       </div>
       <div class="summary-totals">
         <div class="total-block total-block--costs">
-          <div class="sk" style="width: 140px; height: 16px; margin: 0 auto 8px;"></div>
-          <div class="sk" style="width: 180px; height: 24px; margin: 0 auto;"></div>
+          <div class="sk sk-label"></div>
+          <div class="sk sk-value"></div>
         </div>
       </div>
       <div class="receipts-section">
@@ -39,14 +39,11 @@
         </button>
         <h1>Refund Receipts</h1>
       </div>
-      <span class="status status--{{ ref.status.toLowerCase() }}">
-      {{ ref.status }}
-    </span>
     </header>
 
-    <section class="card refund-main-card" aria-label="Refund request details">
-      @if (mission(); as m) {
-        <div class="mission-overview">
+    <section class="card refund-main-card detail-sheet" aria-label="Refund request details">
+      <div class="refund-section refund-hero">
+        @if (mission(); as m) {
           <h2 class="mission-title">
             <a class="mission-link" [routerLink]="['/missionreview']" [queryParams]="{ view: 'requester', missionId: m.id }"
                title="View mission details">
@@ -59,34 +56,36 @@
               </svg>
             </a>
           </h2>
-        </div>
-      }
+        }
 
-      <div class="summary-totals">
-        <div class="total-block total-block--costs">
-          <span class="meta-label">Requested / Estimated</span>
-          <span class="total-value">
-          <strong class="total-value__requested">€ {{ totalRequested() | number:'1.2-2' }}</strong>
-            @if (mission(); as m) {
-              <span class="total-value__sep"> / </span>
-              <strong class="total-value__estimated">€ {{ m.estimatedCost | number:'1.2-2' }}</strong>
-            }
-            @if (exceedsEstimatedCost()) {
-              <button type="button" class="budget-alert-badge" role="status"
-                      aria-label="Total requested exceeds the mission estimated cost."
-                      title="Total requested exceeds the mission estimated cost.">
-            !
-            <span class="budget-alert-tooltip" aria-hidden="true">Total requested exceeds the mission estimated
-              cost.</span>
-          </button>
-            }
-        </span>
-        </div>
-        <div class="total-block total-block--receipts">
-          <span class="meta-label">Receipts</span>
-          <span class="total-value">{{ items().length }}</span>
+        <div class="refund-hero__stats">
+          <div class="total-block">
+            <span class="meta-label">Receipts</span>
+            <span class="total-value">{{ items().length }}</span>
+          </div>
+
+          <div class="total-block refund-hero__budget">
+            <span class="meta-label">Requested / Estimated</span>
+            <span class="total-value">
+              <strong class="total-value__requested">€ {{ totalRequested() | number:'1.2-2' }}</strong>
+              @if (mission(); as m) {
+                <span class="total-value__sep"> / </span>
+                <strong class="total-value__estimated">€ {{ m.estimatedCost | number:'1.2-2' }}</strong>
+              }
+              @if (exceedsEstimatedCost()) {
+                <button type="button" class="budget-alert-badge" role="status"
+                        aria-label="Total requested exceeds the mission estimated cost."
+                        title="Total requested exceeds the mission estimated cost.">
+                  !
+                  <span class="budget-alert-tooltip" aria-hidden="true">Total requested exceeds the mission estimated cost.</span>
+                </button>
+              }
+            </span>
+          </div>
         </div>
       </div>
+
+      <div class="refund-section">
 
       @if (isDraft() && mission() && !isMissionEnded()) {
         <div class="mission-pending-banner" role="status">
@@ -116,52 +115,17 @@
             <p>There are no expense receipts attached to the refund request yet. Add your first receipt to get started.</p>
             @if (isDraft()) {
               <div class="empty-state__actions">
-                <button class="btn btn--outline" type="button" (click)="openAddModal()">Add your first receipt</button>
-                <button class="btn" type="button" (click)="openBatchModal()">Add several tickets at once</button>
+                <button class="btn action-btn" type="button" (click)="openAddModal('single')">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+                  </svg>
+                  <span>Add Receipt</span>
+                </button>
               </div>
             }
           </div>
         } @else {
           <div class="receipts-toolbar">
-            <div class="receipts-header-row">
-              <div class="receipts-heading">
-                <h2>Receipts</h2>
-                <p class="receipts-hint">Click any row to view{{ isDraft() ? ' or edit' : '' }} its details.</p>
-              </div>
-              <div class="receipts-actions">
-                @if (isDraft()) {
-                  <button class="btn btn-expand btn-expand--secondary" type="button" (click)="openBatchModal()"
-                          aria-label="Add several tickets at once" title="Add several tickets at once">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <rect x="8" y="2" width="13" height="16" rx="2"></rect>
-                      <path d="M4 6H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-1"></path>
-                    </svg>
-                    <span class="btn-expand__label">Add several tickets at once</span>
-                  </button>
-                  <button class="btn btn-expand btn-expand--secondary" type="button" (click)="openAddModal()" aria-label="Add Receipt" title="Add Receipt">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-                         aria-hidden="true">
-                      <line x1="12" y1="5" x2="12" y2="19"></line>
-                      <line x1="5" y1="12" x2="19" y2="12"></line>
-                    </svg>
-                    <span class="btn-expand__label">Add Receipt</span>
-                  </button>
-                  <button class="btn btn-expand btn-expand--primary" type="button"
-                          [disabled]="!isMissionEnded() || items().length === 0 || isSubmitting() || hasItemsPendingReview()"
-                          (click)="openConfirmSubmit()"
-                          aria-label="Submit Request"
-                          [title]="!isMissionEnded() ? 'You will be able to submit the refund request once the mission has ended' : hasItemsPendingReview() ? 'Review all pending receipts before submitting' : 'Submit Request'">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <line x1="22" y1="2" x2="11" y2="13"></line>
-                      <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                    </svg>
-                    <span class="btn-expand__label">{{ isSubmitting() ? 'Submitting...' : 'Submit Request' }}</span>
-                  </button>
-                }
-              </div>
-            </div>
-
             <ng-template #categoryIcon let-cat>
               @switch (cat) {
                 @case (ExpenseCategory.TRANSPORT) {
@@ -202,30 +166,31 @@
               }
             </ng-template>
 
-            <div class="filter-bar" role="group" aria-label="Filter and sort receipts">
-              <span class="filter-label">Filter:</span>
-              <button type="button" class="filter-pill" [class.is-active]="isAllCategoriesSelected()"
-                      [attr.aria-pressed]="isAllCategoriesSelected()" (click)="selectAllCategories()">
-                <span>All</span>
-                <span class="filter-pill__count">{{ items().length }}</span>
-              </button>
-              @for (cat of categories; track cat) {
-                <button type="button" class="filter-pill" [class.is-active]="isCategorySelected(cat)"
-                        [attr.aria-pressed]="isCategorySelected(cat)" (click)="toggleCategory(cat)">
-                  <ng-container *ngTemplateOutlet="categoryIcon; context: { $implicit: cat }"></ng-container>
-                  <span>{{ formatCategory(cat) }}</span>
-                  <span class="filter-pill__count">{{ categoryCounts()[cat] }}</span>
+            <div class="filter-section">
+              <span class="filter-label">Filter by category &amp; sort</span>
+              <div class="filter-bar" role="group" aria-label="Filter and sort receipts">
+                <button type="button" class="filter-pill" [class.is-active]="isAllCategoriesSelected()"
+                        [attr.aria-pressed]="isAllCategoriesSelected()" (click)="selectAllCategories()">
+                  <span>All</span>
+                  <span class="filter-pill__count">{{ items().length }}</span>
                 </button>
-              }
-              <label class="sort-control">
-                <span class="filter-label">Sort:</span>
-                <select class="filter-select" aria-label="Sort receipts by price" [value]="priceSort()"
+                <span class="filter-divider" aria-hidden="true"></span>
+                @for (cat of categories; track cat) {
+                  <button type="button" class="filter-pill" [class.is-active]="isCategorySelected(cat)"
+                          [attr.aria-pressed]="isCategorySelected(cat)" (click)="toggleCategory(cat)">
+                    <ng-container *ngTemplateOutlet="categoryIcon; context: { $implicit: cat }"></ng-container>
+                    <span>{{ formatCategory(cat) }}</span>
+                    <span class="filter-pill__count">{{ categoryCounts()[cat] }}</span>
+                  </button>
+                }
+                <span class="filter-divider" aria-hidden="true"></span>
+                <select id="receiptsSort" class="filter-select" aria-label="Sort receipts by price" [value]="priceSort()"
                         (change)="setPriceSort($any($event.target).value)">
-                  <option value="none">Default</option>
+                  <option value="none">Sort: Default</option>
                   <option value="asc">Price: Low to High</option>
                   <option value="desc">Price: High to Low</option>
                 </select>
-              </label>
+              </div>
             </div>
           </div>
 
@@ -312,20 +277,40 @@
             </div>
 
             @if (totalPages() > 1) {
-              <nav class="pagination-bar" aria-label="Receipts pagination">
-        <span class="pagination-summary">Showing {{ currentPage() * pageSize + 1 }}–{{ mathMin((currentPage() + 1) *
-          pageSize, totalFilteredCount()) }} of {{ totalFilteredCount() }} receipts</span>
-                <div class="pagination-actions">
-                  <button type="button" class="btn btn--outline btn--sm" [disabled]="currentPage() === 0"
-                          (click)="goToPage(currentPage() - 1)">Previous</button>
-                  <span class="pagination-page-indicator">Page {{ currentPage() + 1 }} of {{ totalPages() }}</span>
-                  <button type="button" class="btn btn--outline btn--sm" [disabled]="currentPage() >= totalPages() - 1"
-                          (click)="goToPage(currentPage() + 1)">Next</button>
-                </div>
+              <nav class="list-pagination" aria-label="Receipts pagination">
+                <button type="button" class="list-pagination__btn" [disabled]="currentPage() === 0"
+                        (click)="goToPage(currentPage() - 1)" aria-label="Previous page">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+                </button>
+                <span class="list-pagination__info">{{ currentPage() + 1 }} / {{ totalPages() }}</span>
+                <button type="button" class="list-pagination__btn" [disabled]="currentPage() >= totalPages() - 1"
+                        (click)="goToPage(currentPage() + 1)" aria-label="Next page">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
               </nav>
             }
           }
+          @if (isDraft()) {
+            <div class="receipts-footer">
+              <button class="btn btn--outline action-btn" type="button" (click)="openAddModal('single')" title="Add Receipt">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+                </svg>
+                <span>Add Receipt</span>
+              </button>
+              <button class="btn action-btn" type="button"
+                      [disabled]="!isMissionEnded() || items().length === 0 || isSubmitting() || hasItemsPendingReview()"
+                      (click)="openConfirmSubmit()"
+                      [title]="!isMissionEnded() ? 'You will be able to submit the refund request once the mission has ended' : hasItemsPendingReview() ? 'Review all pending receipts before submitting' : 'Submit Request'">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                </svg>
+                <span>{{ isSubmitting() ? 'Submitting...' : 'Submit Request' }}</span>
+              </button>
+            </div>
+          }
         }
+      </div>
       </div>
     </section>
   }
@@ -488,15 +473,51 @@
     </div>
   }
 
-  @if (isAddModalOpen() && refundId()) {
-    <app-add-refund-item-modal [refundId]="refundId()!" [missionStartsAt]="mission()?.startsAt ?? null"
-                               [missionEndsAt]="mission()?.endsAt ?? null" (itemCreated)="onItemAdded($event)"
-                               (closed)="closeAddModal()"></app-add-refund-item-modal>
+  @if (addModalMode(); as mode) {
+    @if (refundId()) {
+      <div class="modal-backdrop" (click)="closeAddModal()">
+        <div class="modal-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+             aria-labelledby="addReceiptModalTitle">
+          <header class="modal-header modal-header--tabs">
+            <h2 id="addReceiptModalTitle">Add Receipt</h2>
+            <div class="modal-tabs" role="tablist" aria-label="Upload mode">
+              <button type="button" role="tab" class="modal-tab" [class.is-active]="mode === 'single'"
+                      [attr.aria-selected]="mode === 'single'" (click)="setAddModalMode('single')">
+                Single Receipt
+              </button>
+              <button type="button" role="tab" class="modal-tab" [class.is-active]="mode === 'multiple'"
+                      [attr.aria-selected]="mode === 'multiple'" (click)="setAddModalMode('multiple')">
+                Multiple Receipts
+              </button>
+            </div>
+            <button class="close-btn" type="button" (click)="closeAddModal()" aria-label="Close modal">✕</button>
+          </header>
+          @if (mode === 'single') {
+            <app-add-refund-item-modal [refundId]="refundId()!" [missionStartsAt]="mission()?.startsAt ?? null"
+                                       [missionEndsAt]="mission()?.endsAt ?? null" [embedded]="true"
+                                       (itemCreated)="onItemAdded($event)" (closed)="closeAddModal()"></app-add-refund-item-modal>
+          } @else {
+            <app-add-multiple-receipts-model [refundId]="refundId()!" [embedded]="true"
+                                             (itemsCreated)="onBatchItemsAdded($event)"
+                                             (closed)="closeAddModal()"></app-add-multiple-receipts-model>
+          }
+        </div>
+      </div>
+    }
   }
 
-  @if (isBatchModalOpen() && refundId()) {
-    <app-add-multiple-receipts-model [refundId]="refundId()!" (itemsCreated)="onBatchItemsAdded($event)"
-                                     (closed)="closeBatchModal()"></app-add-multiple-receipts-model>
+  @if (itemToDelete(); as item) {
+    <div class="modal-backdrop" (click)="cancelDelete()">
+      <div class="confirm-dialog" (click)="$event.stopPropagation()" role="dialog"
+           aria-modal="true" aria-labelledby="confirmDeleteTitle">
+        <h2 id="confirmDeleteTitle">Confirm Delete</h2>
+        <p>Are you sure you want to delete this receipt?</p>
+        <div class="confirm-dialog__actions">
+          <button class="btn btn--outline" type="button" (click)="cancelDelete()">Cancel</button>
+          <button class="btn" type="button" (click)="confirmDelete()">Delete</button>
+        </div>
+      </div>
+    </div>
   }
 
   @if (confirmSubmitOpen()) {

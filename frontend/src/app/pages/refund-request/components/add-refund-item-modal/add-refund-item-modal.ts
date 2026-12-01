@@ -66,6 +66,7 @@ export class AddRefundItemModal implements OnInit, OnChanges {
   @Input({ required: true }) refundId!: string;
   @Input() missionStartsAt: string | null = null;
   @Input() missionEndsAt: string | null = null;
+  @Input() embedded = false;
   @Output() itemCreated = new EventEmitter<RefundItemDTO>();
   @Output() closed = new EventEmitter<void>();
 

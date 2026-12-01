@@ -40,6 +40,7 @@ interface DragState {
 })
 export class AddMultipleReceiptsModel implements OnDestroy {
   @Input({ required: true }) refundId!: string;
+  @Input() embedded = false;
   @Output() itemsCreated = new EventEmitter<RefundItemDTO[]>();
   @Output() closed = new EventEmitter<void>();
 
