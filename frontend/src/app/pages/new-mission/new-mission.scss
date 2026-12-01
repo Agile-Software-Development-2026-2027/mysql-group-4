@@ -113,6 +113,16 @@
   }
 }
 
+.mission-card .map-sidebar {
+  margin-bottom: 18px;
+  box-shadow: none;
+  animation: none;
+
+  .map-container {
+    height: 300px;
+  }
+}
+
 .map-container {
   height: 460px;
   width: 100%;
@@ -713,6 +723,7 @@
 
 .autocomplete-dropdown {
   position: absolute;
+  z-index: 20;
   top: 100%;
   left: 0;
   right: 0;
@@ -755,6 +766,13 @@
 
 .form-control::-webkit-calendar-picker-indicator {
   cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  input[type='date'].form-control,
+  input[type='time'].form-control {
+    cursor: pointer;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -197,11 +197,11 @@
     }
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 640px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
     .topbar__nav {
       position: fixed;
-      left: 12px;
-      right: 12px;
+      left: calc(12px + env(safe-area-inset-left, 0px));
+      right: calc(12px + env(safe-area-inset-right, 0px));
       bottom: calc(12px + env(safe-area-inset-bottom, 0px));
       z-index: 100;
       height: auto;

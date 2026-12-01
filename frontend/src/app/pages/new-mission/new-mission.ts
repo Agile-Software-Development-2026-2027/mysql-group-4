@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal, OnDestroy } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin, Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
@@ -31,7 +31,7 @@ function toLocalIsoDate(date: Date): string {
 @Component({
   selector: 'app-new-mission',
   standalone: true,
-  imports: [DecimalPipe, ReactiveFormsModule, RouterLink, Topbar],
+  imports: [DecimalPipe, NgTemplateOutlet, ReactiveFormsModule, RouterLink, Topbar],
   templateUrl: './new-mission.html',
   styleUrl: './new-mission.scss',
 })
@@ -84,6 +84,12 @@ export class NewMissionComponent implements OnDestroy {
   });
 
   showMapPanel = signal(false);
+  private readonly compactLayoutQuery = window.matchMedia('(max-width: 1100px)');
+  readonly isCompactLayout = signal(this.compactLayoutQuery.matches);
+  private readonly onCompactLayoutChange = (event: MediaQueryListEvent): void => {
+    this.isCompactLayout.set(event.matches);
+    if (this.showMapPanel()) setTimeout(() => this.initMapIfNeeded(), 100);
+  };
   readonly firstAvailableDate = toLocalIsoDate(new Date(new Date().setDate(new Date().getDate() + 1)));
   pastStartError = signal<string | null>(null);
   periodError = signal<string | null>(null);
@@ -122,6 +128,7 @@ export class NewMissionComponent implements OnDestroy {
 
   constructor() {
     this.setFundSource('self');
+    this.compactLayoutQuery.addEventListener('change', this.onCompactLayoutChange);
 
     this.dateSub = this.missionForm.valueChanges.subscribe(() => this.refreshDateErrors());
     // Se il costo sale oltre il residuo del fondo scelto, la scelta non è più valida.
@@ -153,6 +160,7 @@ export class NewMissionComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.compactLayoutQuery.removeEventListener('change', this.onCompactLayoutChange);
     this.searchSub?.unsubscribe();
     this.dateSub?.unsubscribe();
     this.costSub?.unsubscribe();
@@ -165,6 +173,16 @@ export class NewMissionComponent implements OnDestroy {
   }
 
   // --- Logica Gestione Fondi & Manager ---
+  openNativePicker(event: Event): void {
+    if (!window.matchMedia('(pointer: coarse)').matches) return;
+    const input = event.target as HTMLInputElement;
+    try {
+      input.showPicker();
+    } catch {
+      return;
+    }
+  }
+
   setFundSource(source: 'self' | 'other'): void {
     this.fundSource.set(source);
     const managerControl = this.missionForm.get('fundManagerId');
@@ -342,10 +360,11 @@ export class NewMissionComponent implements OnDestroy {
     const lon = parseFloat(location.lon);
     this.lastSelectedLocation = { lat, lon, label: location.display_name };
 
-    this.openMapPanel();
+    this.closeMapPanel();
   }
 
   openMapPanel(): void {
+    if (this.showMapPanel()) return;
     this.showMapPanel.set(true);
     setTimeout(() => this.initMapIfNeeded(), 100);
   }

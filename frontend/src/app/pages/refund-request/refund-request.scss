@@ -115,8 +115,8 @@
   background: var(--rr-pill-bg); color: var(--rr-muted); font-size: 0.75rem; font-weight: 700;
 }
 .filter-select {
-  width: auto; padding: 6px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm);
-  background: var(--rr-surface); color: var(--rr-text); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+  width: auto; padding: 6px 32px 6px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+  background-position: right 10px center; color: var(--rr-text); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
 }
 
 .actions-cell { white-space: nowrap; text-align: right; }

@@ -3,7 +3,7 @@
 <main class="container page-container">
   <div class="mission-layout" [class.has-map]="showMapPanel()">
 
-    @if (showMapPanel()) {
+    <ng-template #mapPanel>
     <aside class="card map-sidebar">
       <div class="map-sidebar__header">
         <div class="map-sidebar__title">
@@ -28,6 +28,10 @@
         <div id="map-container" class="map-container"></div>
       </div>
     </aside>
+    </ng-template>
+
+    @if (showMapPanel() && !isCompactLayout()) {
+    <ng-container *ngTemplateOutlet="mapPanel"></ng-container>
     }
 
     <div class="card mission-card">
@@ -113,10 +117,14 @@
           }
         </div>
 
+        @if (showMapPanel() && isCompactLayout()) {
+        <ng-container *ngTemplateOutlet="mapPanel"></ng-container>
+        }
+
         <div class="schedule-row">
           <div class="form-group date-col">
             <label for="startDate">Departure Date *</label>
-            <input id="startDate" type="date" formControlName="startDate" class="form-control"
+            <input id="startDate" type="date" formControlName="startDate" class="form-control" (click)="openNativePicker($event)"
               [min]="firstAvailableDate" max="9999-12-31"
               [class.is-invalid]="isFieldInvalid('startDate') || (pastStartError() && (missionForm.get('startDate')?.dirty || missionForm.get('startDate')?.touched || isSubmitted()))" />
             @if (isFieldInvalid('startDate')) {
@@ -128,14 +136,14 @@
           </div>
           <div class="form-group time-col">
             <label for="startTime">Departure Time <span class="optional-label">(optional)</span></label>
-            <input id="startTime" type="time" formControlName="startTime" class="form-control" />
+            <input id="startTime" type="time" formControlName="startTime" class="form-control" (click)="openNativePicker($event)" />
           </div>
         </div>
 
         <div class="schedule-row">
           <div class="form-group date-col">
             <label for="endDate">Return Date *</label>
-            <input id="endDate" type="date" formControlName="endDate" class="form-control"
+            <input id="endDate" type="date" formControlName="endDate" class="form-control" (click)="openNativePicker($event)"
               [min]="missionForm.get('startDate')?.value || firstAvailableDate" max="9999-12-31"
               [class.is-invalid]="isFieldInvalid('endDate') || periodError()" />
             @if (isFieldInvalid('endDate')) {
@@ -144,7 +152,7 @@
           </div>
           <div class="form-group time-col">
             <label for="endTime">Return Time <span class="optional-label">(optional)</span></label>
-            <input id="endTime" type="time" formControlName="endTime" class="form-control" />
+            <input id="endTime" type="time" formControlName="endTime" class="form-control" (click)="openNativePicker($event)" />
           </div>
         </div>
 
