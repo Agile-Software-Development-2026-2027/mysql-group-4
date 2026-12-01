@@ -505,10 +505,21 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     });
   }
 
+  readonly itemToDelete = signal<RefundItemDTO | null>(null);
+
   deleteItem(item: RefundItemDTO, event: Event): void {
     event.stopPropagation();
+    if (!this.refundId() || !this.isDraft()) return;
+    this.itemToDelete.set(item);
+  }
+
+  cancelDelete(): void { this.itemToDelete.set(null); }
+
+  confirmDelete(): void {
+    const item = this.itemToDelete();
     const id = this.refundId();
-    if (!id || !this.isDraft()) return;
+    if (!item || !id || !this.isDraft()) return;
+    this.itemToDelete.set(null);
     this.refundService.deleteRefundItem(id, item.id).subscribe({
       next: () => {
         this.items.update((list) => list.filter((it) => it.id !== item.id));
@@ -521,26 +532,29 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
   }
 
   goBack(): void {
-    if (window.history.length > 1) {
+    const missionId = this.mission()?.id ?? this.refund()?.missionId;
+    if (missionId) {
+      this.router.navigate(['/missionreview'], { queryParams: { view: 'requester', missionId } });
+    } else if (window.history.length > 1) {
       this.location.back();
     } else {
-      this.router.navigate(['/']);
+      this.router.navigate(['/home']);
     }
   }
 
-  openAddModal(): void { this.isAddModalOpen.set(true); }
-  closeAddModal(): void { this.isAddModalOpen.set(false); }
+  readonly addModalMode = signal<'single' | 'multiple' | null>(null);
+  openAddModal(mode: 'single' | 'multiple' = 'single'): void { this.addModalMode.set(mode); }
+  setAddModalMode(mode: 'single' | 'multiple'): void { this.addModalMode.set(mode); }
+  closeAddModal(): void { this.addModalMode.set(null); }
   onItemAdded(item: RefundItemDTO): void {
     this.items.update((current) => [...current, item]);
     this.closeAddModal();
     this.loadFilteredItems();
   }
 
-  openBatchModal(): void { this.isBatchModalOpen.set(true); }
-  closeBatchModal(): void { this.isBatchModalOpen.set(false); }
   onBatchItemsAdded(newItems: RefundItemDTO[]): void {
     this.items.update((current) => [...current, ...newItems]);
-    this.closeBatchModal();
+    this.closeAddModal();
     this.loadFilteredItems(true);
   }
 
