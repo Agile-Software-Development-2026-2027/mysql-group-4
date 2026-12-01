@@ -34,7 +34,7 @@ export class Topbar implements OnInit {
 
   readonly navItems = computed<NavItem[]>(() =>
     this.isAdmin()
-      ? [{ label: 'Refunds', link: '/refundoverview', icon: 'refunds' }]
+      ? []
       : [
           { label: 'Home', link: '/home', icon: 'home' },
           { label: 'My Missions', link: '/missionreview', icon: 'missions', queryParams: { view: 'requester' } },
