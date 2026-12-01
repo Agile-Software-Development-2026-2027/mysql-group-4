@@ -25,9 +25,9 @@
 }
 
 .date-filter {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 100%;
   &__mode { width: auto; min-width: 96px; }
-  input { width: auto; min-width: 155px; }
+  input { width: auto; min-width: min(155px, 100%); }
   &__year { min-width: 100px !important; width: 100px !important; }
   &__clear {
     width: 28px; height: 28px; border: 0; border-radius: 50%; cursor: pointer;

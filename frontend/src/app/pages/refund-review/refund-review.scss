@@ -43,9 +43,8 @@
 }
 
 .totals {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 12px;
   padding-top: 20px; border-top: 1px solid var(--color-border-subtle);
-  @media (max-width: 640px) { grid-template-columns: 1fr; }
 }
 .total {
   display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--color-bg);
@@ -64,7 +63,7 @@
 }
 .hint { flex-basis: 100%; margin: 0; font-size: 0.9rem; color: var(--color-text-muted); }
 
-.table-wrapper { overflow-x: auto; }
+.table-wrapper { overflow-x: auto; container-type: inline-size; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
@@ -117,7 +116,7 @@ thead .checkbox-col input[type='checkbox']:is(:checked, :indeterminate) { box-sh
 .empty-row { padding: 32px; text-align: center; color: var(--color-text-muted); }
 
 .action-bar {
-  position: sticky; bottom: 16px; z-index: 5;
+  position: sticky; bottom: calc(16px + var(--bottom-nav-h, 0px)); z-index: 5;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
   padding: 16px 24px; box-shadow: var(--shadow-md);
   &__total {
@@ -146,7 +145,7 @@ thead .checkbox-col input[type='checkbox']:is(:checked, :indeterminate) { box-sh
 .has-receipt { max-width: none; margin: 0 calc(45vw + 24px) 0 24px; }
 
 .receipt-panel {
-  position: fixed; top: var(--topbar-height); right: 0; bottom: 0; z-index: 90; width: 45vw;
+  position: fixed; top: var(--topbar-height); right: 0; bottom: var(--bottom-nav-h, 0px); z-index: 90; width: 45vw;
   display: flex; flex-direction: column; overflow-y: auto;
   background: var(--color-surface); border-left: 1px solid var(--color-border-subtle); box-shadow: var(--shadow-md);
 
@@ -182,6 +181,32 @@ thead .checkbox-col input[type='checkbox']:is(:checked, :indeterminate) { box-sh
 @media (max-width: 900px) {
   .has-receipt { margin: 0 auto; }
   .receipt-panel { width: 100%; }
+}
+
+@container (width < 640px) {
+  table, tbody { display: block; width: 100%; }
+  thead { display: none; }
+  .expense-row {
+    display: block; margin-bottom: 10px; padding: 6px 12px;
+    border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md);
+    td {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 6px 0; text-align: right; border-bottom: 1px solid var(--color-border-subtle);
+      &:last-child { border-bottom: 0; }
+      &[data-label]::before { content: attr(data-label); flex-shrink: 0; text-align: left; font-size: 0.85rem; font-weight: 600; color: var(--color-text-muted); }
+    }
+    .checkbox-col { width: auto; }
+    .desc-cell { max-width: none; }
+    .date-cell { white-space: normal; }
+    .chevron-cell { width: auto; justify-content: center; }
+  }
+  .expense-row.is-expanded { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .details-row {
+    display: block; margin-bottom: 10px;
+    border: 1px solid var(--color-border-subtle); border-top: 0; border-radius: 0 0 var(--radius-md) var(--radius-md);
+    > td { display: block; padding: 12px; }
+  }
+  .decision-grid { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -4,6 +4,7 @@
     <span class="topbar_logo"><img src="assets/image/logo/SOLO_logo_unical_white.svg" alt="Unical logo"></span>
   </a>
 
+  @if (navItems().length) {
   <nav class="topbar__nav" aria-label="Primary navigation">
     @for (item of navItems(); track item.label) {
       <div class="nav-item" [class.is-tooltip-dismissed]="tooltipDismissed()" (mouseleave)="tooltipDismissed.set(false)">
@@ -62,6 +63,7 @@
       </div>
     }
   </nav>
+  }
 
   <div class="topbar__actions">
     <a class="icon-btn user-btn desktop-action" routerLink="/settings" routerLinkActive="is-active" ariaCurrentWhenActive="page" aria-label="User settings" title="User settings">

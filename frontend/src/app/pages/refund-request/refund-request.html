@@ -248,7 +248,7 @@
                       </td>
                       <td data-label="Amount" class="amount-cell">€ {{ item.requestedAmount | number:'1.2-2' }}</td>
                       @if (isDraft()) {
-                        <td class="actions-cell">
+                        <td class="actions-cell" data-label="Actions">
                           <button type="button" class="row-action-btn" aria-label="Edit receipt" title="Edit receipt"
                                   (click)="$event.stopPropagation(); openItemModal(item)">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -398,9 +398,9 @@
                 <label for="editConversionDate">Receipt Issued Date *</label>
                 <input id="editConversionDate" class="form-control" type="date" [value]="editConversionDate()"
                        [max]="editMaxConversionDate()" [disabled]="!isDraft()"
-                       [class.is-invalid]="!isEditConversionDateValid()"
+                       [class.is-invalid]="!isEditDateOkForSave()"
                        (input)="onEditConversionDateChange($any($event.target).value)" />
-                @if (!isEditConversionDateValid()) {
+                @if (!isEditDateOkForSave()) {
                   <span class="form-error">Enter a valid date up to {{ editMaxConversionDate() }}.</span>
                 }
               </div>
@@ -527,7 +527,7 @@
                   [disabled]="isSaving()">{{ isDraft() ? 'Cancel' : 'Close' }}</button>
           @if (isDraft()) {
             <button class="btn" type="button" (click)="saveItemChanges()"
-                    [disabled]="editForm.invalid || isSaving() || !isEditConversionDateValid() || isEditConverting() || isEditEuroAmountOverLimit() || (editForeignCurrency() !== 'EUR' && editEuroEquivalent() == null)">
+                    [disabled]="editForm.invalid || isSaving() || !isEditDateOkForSave() || isEditConverting() || isEditEuroAmountOverLimit() || (editForeignCurrency() !== 'EUR' && editEuroEquivalent() == null)">
               {{ isSaving() ? 'Saving...' : 'Save Changes' }}
             </button>
           }
@@ -630,7 +630,7 @@
               <td data-label="Amount">
                 <div class="sk sk-amount"></div>
               </td>
-              <td class="actions-cell">
+              <td class="actions-cell" data-label="Actions">
                 <div class="sk-actions">
                   <div class="sk sk-btn"></div>
                   <div class="sk sk-btn"></div>

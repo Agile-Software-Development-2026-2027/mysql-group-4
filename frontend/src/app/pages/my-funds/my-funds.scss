@@ -102,7 +102,7 @@ $locked-bg: #e6ebf0;
 
 .detail-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 24px;
 }
 
@@ -177,7 +177,7 @@ $mission-columns: minmax(0, 2fr) minmax(0, 1.5fr) 110px 110px 120px 16px;
 .mission-list__head .amount,
 .mission-row .amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-@media (max-width: 640px) {
+@media (max-width: 860px) {
   .mission-list__head { display: none; }
   .mission-row {
     grid-template-columns: minmax(0, 1fr) auto;

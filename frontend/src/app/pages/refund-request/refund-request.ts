@@ -277,8 +277,17 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     return !isNaN(parsed.getTime()) && this.toDateString(parsed) === dateStr && dateStr <= this.editMaxConversionDate();
   }
 
-  onEditCurrencyChange(value: string): void { this.editForeignCurrency.set(value || 'EUR'); this.scheduleEditConvert(0); }
-  onEditAmountChange(): void { this.scheduleEditConvert(350); }
+  isEditDateOkForSave(): boolean { return this.editForeignCurrency() === 'EUR' || this.isEditConversionDateValid(); }
+
+  onEditCurrencyChange(value: string): void {
+    this.editConverter.lockedNote.set(null);
+    this.editForeignCurrency.set(value || 'EUR');
+    this.scheduleEditConvert(0);
+  }
+  onEditAmountChange(): void {
+    this.editConverter.lockedNote.set(null);
+    this.scheduleEditConvert(350);
+  }
   onEditConversionDateChange(value: string): void {
     this.editConversionDate.set(value);
     this.editConverter.deferCheck(() => this.scheduleEditConvert(0));
@@ -442,7 +451,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     const refundId = this.refundId();
     if (
       !current || !refundId || this.editForm.invalid || this.isSaving() || !this.isDraft() ||
-      !this.isEditConversionDateValid() || this.isEditEuroAmountOverLimit() ||
+      !this.isEditDateOkForSave() || this.isEditEuroAmountOverLimit() ||
       (this.editForeignCurrency() !== 'EUR' && (this.isEditConverting() || this.editEuroEquivalent() == null))
     ) {
       this.editForm.markAllAsTouched();
@@ -460,7 +469,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
       itineraryTo: cat === ExpenseCategory.TRANSPORT ? v.itineraryTo?.trim() || null : null,
       startsAt: startsAt ?? undefined,
       endsAt,
-      requestedAmount: Number(this.editEuroEquivalent() ?? v.requestedAmount),
+      requestedAmount: this.editForeignCurrency() === 'EUR' ? Number(v.requestedAmount) : Number(this.editEuroEquivalent()),
       currency: 'EUR',
       isTraceable: Boolean(v.isTraceable),
       description: this.editConverter.appendNote(String(v.description)),

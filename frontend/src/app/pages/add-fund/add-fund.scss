@@ -54,7 +54,8 @@ $text-muted: #5b6f82;
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
-    min-width: fit-content;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   &__name { font-weight: 700; }
@@ -62,7 +63,7 @@ $text-muted: #5b6f82;
     font-size: 0.85rem;
     color: $text-muted;
 
-    strong { font-weight: 600; white-space: nowrap; }
+    strong { font-weight: 600; }
   }
 
   .badge {

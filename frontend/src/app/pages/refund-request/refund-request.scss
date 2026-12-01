@@ -51,11 +51,11 @@
   border: none; border-radius: 50%; background: var(--rr-primary); color: #fff;
   font: inherit; font-size: 0.85rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; cursor: help;
   flex-shrink: 0;
-  &:hover .budget-alert-tooltip { opacity: 1; }
+  &:is(:hover, :focus) .budget-alert-tooltip { opacity: 1; }
 }
 .budget-alert-tooltip {
   position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
-  white-space: nowrap; padding: 6px 12px; z-index: 20;
+  width: max-content; max-width: min(260px, calc(100vw - 48px)); white-space: normal; text-align: center; padding: 6px 12px; z-index: 20;
   border-radius: var(--rr-radius); background: var(--rr-text); color: #fff;
   font-size: 0.82rem; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.15s ease;
 }
@@ -194,10 +194,10 @@ app-add-refund-item-modal, app-add-multiple-receipts-model { display: flex; flex
 .modal-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow: hidden; }
 .receipt-pane { border-inline-end: 1px solid var(--rr-border); background: var(--rr-surface-alt); display: flex; flex-direction: column; padding: 20px; overflow-y: auto; }
 .pane-header {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-block-end: 12px;
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-block-end: 12px;
   h3 { margin: 0; font-size: 1.05rem; color: var(--rr-text); }
   .pane-actions { display: flex; align-items: center; gap: 10px; min-inline-size: 0; }
-  .file-name { font-size: 0.85rem; color: var(--rr-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 220px; }
+  .file-name { font-size: 0.85rem; color: var(--rr-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: min(220px, 100%); }
 }
 .btn--sm { padding: 4px 12px; font-size: 0.85rem; }
 .pane-status { flex: 1; display: grid; place-items: center; color: var(--rr-muted); }
@@ -211,7 +211,7 @@ app-add-refund-item-modal, app-add-multiple-receipts-model { display: flex; flex
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .amount-row { grid-template-columns: 2fr 1fr; }
 .eur-equivalent {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
   background: var(--rr-surface-alt); font-variant-numeric: tabular-nums;
   &__value { color: var(--rr-text); font-weight: 700; }
   &__rate { color: var(--rr-muted); font-size: 0.85rem; }
@@ -229,7 +229,7 @@ app-add-refund-item-modal, app-add-multiple-receipts-model { display: flex; flex
   &__badge { padding: 1px 6px; border-radius: 999px; background: var(--rr-border); color: var(--rr-text); font-size: 0.7rem; font-weight: 700; text-transform: uppercase; flex-shrink: 0; }
 }
 .checkbox-group { display: flex; align-items: flex-end; padding-block-end: 8px; label { display: flex; align-items: center; margin: 0; cursor: pointer; } }
-.modal-footer { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 14px 24px; background: var(--rr-surface-alt); border-block-start: 1px solid var(--rr-border); }
+.modal-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px; padding: 14px 24px; background: var(--rr-surface-alt); border-block-start: 1px solid var(--rr-border); }
 
 .modal-dialog--confirm {
   block-size: auto; max-inline-size: 440px;
@@ -269,6 +269,16 @@ app-add-refund-item-modal, app-add-multiple-receipts-model { display: flex; flex
 @media (max-width: 900px) {
   .modal-body { grid-template-columns: 1fr; overflow-y: auto; }
   .receipt-pane { border-inline-end: 0; border-block-end: 1px solid var(--rr-border); min-block-size: 320px; }
+}
+
+@media (max-width: 640px) {
+  .modal-header--tabs {
+    grid-template-columns: 1fr auto; padding: 12px 16px;
+    h2 { font-size: 1.1rem; }
+    .modal-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; }
+    .modal-tab { flex: 1; }
+  }
+  .modal-footer { padding: 12px 16px; }
 }
 
 @media (max-width: 560px) {

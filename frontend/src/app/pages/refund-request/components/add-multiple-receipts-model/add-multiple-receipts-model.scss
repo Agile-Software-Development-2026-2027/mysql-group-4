@@ -181,7 +181,8 @@ $radius: 4px;
   &__info {
     display: flex;
     align-items: baseline;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 4px 10px;
     min-width: 0;
 
     h4 {
@@ -196,7 +197,7 @@ $radius: 4px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      max-width: 240px;
+      max-width: min(240px, 100%);
     }
   }
 
@@ -467,9 +468,17 @@ $radius: 4px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   padding: 14px 24px;
   border-top: 1px solid $border;
   background: #fafbfc;
+
+  @media (max-width: 600px) {
+    padding: 12px 16px;
+    .footer-actions { margin-left: auto; }
+    .footer-actions .btn-submit { min-width: 0; }
+  }
 
   .footer-hint .hint-text {
     font-size: 0.84rem;

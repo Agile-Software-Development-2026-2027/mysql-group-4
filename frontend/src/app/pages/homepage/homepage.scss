@@ -138,6 +138,8 @@
     align-items: center;
     gap: 8px;
     margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
     color: var(--color-text-muted);
     font-size: 0.95rem;
 
@@ -185,6 +187,8 @@
   gap: 16px;
   padding: 20px;
   background: var(--color-surface);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 
   &__top { display: flex; justify-content: flex-end; }
   &__close {
