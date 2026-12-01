@@ -90,10 +90,11 @@ Return ONLY valid JSON with these exact keys:
 }
 Rules:
 - Use the FINAL TOTAL paid amount (not subtotal or tax).
-- issued_date is the date printed on the receipt/invoice, formatted as YYYY-MM-DD; return null if it is not shown. Do not substitute a travel or service date for it.
-- TRANSPORT (flights, trains, buses, taxis): extract departure city/station in itinerary_from, arrival city/station in itinerary_to, departure datetime in starts_at, and arrival datetime in ends_at (null if not shown).
+- issued_date is the date printed on the receipt/invoice, formatted as YYYY-MM-DD; return null if no date is printed. Do not substitute a future travel/booking date for it, except on same-day transit tickets that only print a single validity date (e.g. "gültig bis 09.09.26").
+- Read printed years carefully and literally: treat 2-digit years like 26 as 2026, interpret YY-MM-DD (e.g. 26-07-18 -> 2026-07-18) using the Current year hint, and NEVER alter a printed year (e.g. 2026) to an older year (like 2023 or 2020).
+- TRANSPORT (flights, trains, buses, taxis, cabs): extract departure city/station in itinerary_from, arrival city/station in itinerary_to, departure datetime in starts_at, and arrival datetime in ends_at (null if not shown).
 - ACCOMMODATION (hotels, lodging): extract check-in datetime in starts_at and check-out datetime in ends_at; itinerary_from and itinerary_to MUST be null.
-- MEALS: subtype must be MEALS_EXPENSE or OTHER_MEALS_EXPENSE; extract receipt datetime in starts_at; ends_at, itinerary_from, and itinerary_to MUST be null.
+- MEALS (restaurants, cafes, bars, bakeries, ice cream, snacks, coffee, water/drinks): subtype must be MEALS_EXPENSE or OTHER_MEALS_EXPENSE; extract receipt datetime in starts_at; ends_at, itinerary_from, and itinerary_to MUST be null.
 - OTHER: subtype, ends_at, itinerary_from, and itinerary_to MUST be null; extract receipt datetime in starts_at.
 - If time is missing on a date, default to T12:00.
 - Return null for fields that cannot be inferred."""
@@ -278,7 +279,7 @@ class ReceiptAIService:
         hint_country: str | None,
         image_bytes: bytes | None = None,
     ) -> dict[str, Any]:
-        hints = []
+        hints = [f"Current year: {datetime.now().year}"]
         if hint_country:
             hints.append(f"Mission country: {hint_country}")
         if hint_currency:
