@@ -124,7 +124,7 @@
         <div class="schedule-row">
           <div class="form-group date-col">
             <label for="startDate">Departure Date *</label>
-            <input id="startDate" type="date" formControlName="startDate" class="form-control" (click)="openNativePicker($event)"
+            <input id="startDate" type="date" formControlName="startDate" class="form-control"
               [min]="firstAvailableDate" max="9999-12-31"
               [class.is-invalid]="isFieldInvalid('startDate') || (pastStartError() && (missionForm.get('startDate')?.dirty || missionForm.get('startDate')?.touched || isSubmitted()))" />
             @if (isFieldInvalid('startDate')) {
@@ -136,14 +136,14 @@
           </div>
           <div class="form-group time-col">
             <label for="startTime">Departure Time <span class="optional-label">(optional)</span></label>
-            <input id="startTime" type="time" formControlName="startTime" class="form-control" (click)="openNativePicker($event)" />
+            <input id="startTime" type="time" formControlName="startTime" class="form-control" />
           </div>
         </div>
 
         <div class="schedule-row">
           <div class="form-group date-col">
             <label for="endDate">Return Date *</label>
-            <input id="endDate" type="date" formControlName="endDate" class="form-control" (click)="openNativePicker($event)"
+            <input id="endDate" type="date" formControlName="endDate" class="form-control"
               [min]="missionForm.get('startDate')?.value || firstAvailableDate" max="9999-12-31"
               [class.is-invalid]="isFieldInvalid('endDate') || periodError()" />
             @if (isFieldInvalid('endDate')) {
@@ -152,7 +152,7 @@
           </div>
           <div class="form-group time-col">
             <label for="endTime">Return Time <span class="optional-label">(optional)</span></label>
-            <input id="endTime" type="time" formControlName="endTime" class="form-control" (click)="openNativePicker($event)" />
+            <input id="endTime" type="time" formControlName="endTime" class="form-control" />
           </div>
         </div>
 
@@ -545,7 +545,7 @@
           </svg>
         </button>
       </div>
-      <iframe [src]="pdf.url" [title]="pdf.name" class="preview-modal__frame"></iframe>
+      <app-receipt-viewer class="preview-modal__frame" [src]="pdf.rawUrl" kind="pdf" />
     </div>
   </div>
   }

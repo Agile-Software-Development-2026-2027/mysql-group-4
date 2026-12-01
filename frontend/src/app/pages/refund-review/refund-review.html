@@ -316,7 +316,7 @@
       </div>
     </div>
     @if (receipt.isPdf) {
-      <iframe [src]="receipt.url" title="Receipt"></iframe>
+      <app-receipt-viewer [src]="receipt.fileURL" kind="pdf" />
     } @else {
       <img
         [src]="receipt.url"

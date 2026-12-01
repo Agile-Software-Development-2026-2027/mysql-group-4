@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal, OnDestroy } from '@angular/core';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { ReceiptViewer } from '../../components/receipt-viewer/receipt-viewer';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin, Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
@@ -31,7 +31,7 @@ function toLocalIsoDate(date: Date): string {
 @Component({
   selector: 'app-new-mission',
   standalone: true,
-  imports: [DecimalPipe, NgTemplateOutlet, ReactiveFormsModule, RouterLink, Topbar],
+  imports: [DecimalPipe, NgTemplateOutlet, ReactiveFormsModule, ReceiptViewer, RouterLink, Topbar],
   templateUrl: './new-mission.html',
   styleUrl: './new-mission.scss',
 })
@@ -43,7 +43,6 @@ export class NewMissionComponent implements OnDestroy {
   private locationService = inject(LocationService);
   private authService = inject(AuthService);
   private fundService = inject(FundService);
-  private sanitizer = inject(DomSanitizer);
 
   siteName = 'MYSOL';
   isSubmitted = signal(false);
@@ -107,7 +106,7 @@ export class NewMissionComponent implements OnDestroy {
   selectedFiles: File[] = [];
   readonly filesPageSize = 3;
   filesPage = signal(1);
-  previewFile = signal<{ name: string; url: SafeResourceUrl; rawUrl: string } | null>(null);
+  previewFile = signal<{ name: string; rawUrl: string } | null>(null);
 
   missionForm: FormGroup = this.fb.group(
     {
@@ -173,16 +172,6 @@ export class NewMissionComponent implements OnDestroy {
   }
 
   // --- Logica Gestione Fondi & Manager ---
-  openNativePicker(event: Event): void {
-    if (!window.matchMedia('(pointer: coarse)').matches) return;
-    const input = event.target as HTMLInputElement;
-    try {
-      input.showPicker();
-    } catch {
-      return;
-    }
-  }
-
   setFundSource(source: 'self' | 'other'): void {
     this.fundSource.set(source);
     const managerControl = this.missionForm.get('fundManagerId');
@@ -446,7 +435,6 @@ export class NewMissionComponent implements OnDestroy {
     const rawUrl = URL.createObjectURL(file);
     this.previewFile.set({
       name: file.name,
-      url: this.sanitizer.bypassSecurityTrustResourceUrl(rawUrl),
       rawUrl,
     });
   }

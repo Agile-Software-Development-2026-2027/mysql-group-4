@@ -6,10 +6,11 @@ import { ExpenseCategory, RefundApprovePayload, RefundItemDTO, RefundReviewDTO, 
 import { RefundService } from '../../services/refund.service';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ToastService } from '../../services/toast.service';
+import { ReceiptViewer } from '../../components/receipt-viewer/receipt-viewer';
 
 @Component({
   selector: 'app-refund-review',
-  imports: [Topbar, DatePipe, DecimalPipe, NgTemplateOutlet],
+  imports: [Topbar, DatePipe, DecimalPipe, NgTemplateOutlet, ReceiptViewer],
   templateUrl: './refund-review.html',
   styleUrl: './refund-review.scss',
 })
@@ -219,9 +220,7 @@ export class RefundReview {
         this.closeReceipt();
         this.receipt.set({
           itemId: item.id,
-          url: this.sanitizer.bypassSecurityTrustResourceUrl(
-            blob.type === 'application/pdf' ? `${fileURL}#toolbar=0&navpanes=0&view=FitH` : fileURL
-          ),
+          url: this.sanitizer.bypassSecurityTrustResourceUrl(fileURL),
           fileURL,
           isPdf: blob.type === 'application/pdf',
           filename: item.receiptOriginalFilename,

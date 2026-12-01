@@ -21,9 +21,10 @@ import { Topbar } from '../../components/topbar/topbar';
 export class MissionReview implements OnInit {
   isDetailView = false;
   activeSection = 'all';
+  readonly stageFiltersExpanded = signal(false);
   searchQuery = signal('');
-  dateFilterMode = signal<'day' | 'month' | 'year'>('day');
-  filterDate = signal('');
+  filterDateFrom = signal('');
+  filterDateTo = signal('');
   readonly pageSize = 5;
   currentPage = signal(1);
   selectedMission: MissionDTO | null = null;
@@ -99,14 +100,17 @@ export class MissionReview implements OnInit {
       { key: 'rejected', label: 'Rejected', items: this.rejectedMissions },
     ];
     const query = this.searchQuery().trim().toLowerCase();
-    const dateVal = this.filterDate().trim();
+    const from = this.filterDateFrom();
+    const to = this.filterDateTo();
     const selected = this.selectedSections();
     return groups
       .filter((g) => selected.size === 0 || selected.has(g.key))
       .flatMap((g) => g.items.map((mission) => ({ mission, statusKey: g.key, statusLabel: g.label })))
       .filter(({ mission }) => {
         if (query && !`${mission.subject} ${mission.destination} ${mission.requesterName} ${mission.requesterSurname}`.toLowerCase().includes(query)) return false;
-        if (dateVal && !mission.startsAt.startsWith(dateVal)) return false;
+        const startDay = mission.startsAt.slice(0, 10);
+        if (from && startDay < from) return false;
+        if (to && startDay > to) return false;
         return true;
       });
   }
@@ -129,11 +133,12 @@ export class MissionReview implements OnInit {
     this.currentPage.set(1);
   }
   selectTab(tab: string): void { if (tab === 'all') this.selectAllSections(); else this.toggleSection(tab); }
-  get hasActiveFilters(): boolean { return !this.isAllSelected() || !!this.searchQuery().trim() || !!this.filterDate().trim(); }
-  resetFilters(): void { this.selectedSections.set(new Set()); this.activeSection = 'all'; this.searchQuery.set(''); this.filterDate.set(''); this.currentPage.set(1); }
+  get hasActiveFilters(): boolean { return !this.isAllSelected() || !!this.searchQuery().trim() || !!this.filterDateFrom() || !!this.filterDateTo(); }
+  resetFilters(): void { this.selectedSections.set(new Set()); this.activeSection = 'all'; this.searchQuery.set(''); this.clearDateFilter(); }
   onSearchInput(value: string): void { this.searchQuery.set(value); this.currentPage.set(1); }
-  onDateFilterModeChange(mode: 'day' | 'month' | 'year'): void { this.dateFilterMode.set(mode); this.filterDate.set(''); this.currentPage.set(1); }
-  onDateFilterChange(value: string): void { this.filterDate.set(value); this.currentPage.set(1); }
+  onDateFromChange(value: string): void { this.filterDateFrom.set(value); this.currentPage.set(1); }
+  onDateToChange(value: string): void { this.filterDateTo.set(value); this.currentPage.set(1); }
+  clearDateFilter(): void { this.filterDateFrom.set(''); this.filterDateTo.set(''); this.currentPage.set(1); }
   setPage(page: number): void { this.currentPage.set(Math.min(Math.max(1, page), this.totalPages)); }
 
   getStatusMeta(mission: MissionDTO): { key: string; label: string } {
@@ -181,7 +186,8 @@ export class MissionReview implements OnInit {
         : 'My Mission Requests';
       this.activeSection = 'all';
       this.searchQuery.set('');
-      this.filterDate.set('');
+      this.filterDateFrom.set('');
+      this.filterDateTo.set('');
 
       this.returnToFundId = params['fundId'] ?? null;
       this.loadAllMissions();

@@ -158,10 +158,9 @@ thead .checkbox-col input[type='checkbox']:is(:checked, :indeterminate) { box-sh
   &__actions { display: flex; gap: 8px; flex-shrink: 0; }
   .panel-icon-btn { padding: 6px 10px; }
 
-  iframe { flex: 1; min-height: 0; border: 0; }
   img {
     display: block; flex-shrink: 0; width: auto; height: auto; max-width: 100%;
-    max-height: calc(100vh - var(--topbar-height) - 70px); margin: 0 auto; object-fit: contain; cursor: zoom-in;
+    max-height: calc(100dvh - var(--topbar-height) - var(--bottom-nav-h, 0px) - 70px); margin: 0 auto; object-fit: contain; cursor: zoom-in;
     &.is-zoomed { width: 100%; max-height: none; cursor: zoom-out; }
   }
 }

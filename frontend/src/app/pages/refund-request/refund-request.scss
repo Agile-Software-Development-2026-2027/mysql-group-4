@@ -94,6 +94,20 @@
 .receipts-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-block-start: 18px; padding-block-start: 16px; border-top: 1px solid var(--rr-border); }
 .filter-section { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; text-align: center; }
 .filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; width: 100%; }
+.add-receipt-top, .filter-toggle { display: none; }
+.filter-head { display: contents; }
+.filter-toggle svg { transition: transform 0.2s ease; }
+.filter-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+@media (max-width: 640px) {
+  .add-receipt-top { display: inline-flex; justify-content: center; width: 100%; }
+  .add-receipt-bottom { display: none; }
+  .receipts-footer { justify-content: flex-end; }
+  .filter-head { display: flex; gap: 6px; flex: 1 1 55%; .filter-pill { flex: 1; justify-content: center; } }
+  .filter-head .filter-toggle { display: inline-flex; flex: none; }
+  .filter-select { flex: 1 1 40%; min-width: 0; }
+  .filter-bar > :not(.filter-head, .filter-select) { order: 1; }
+  .filter-bar.is-collapsed > :not(.filter-head, .filter-select) { display: none; }
+}
 .filter-divider { width: 1px; height: 20px; background: var(--rr-border); flex-shrink: 0; margin: 0 2px; }
 .filter-label { font-size: 0.8rem; font-weight: 600; color: var(--rr-muted); }
 .filter-pill {
@@ -202,9 +216,7 @@ app-add-refund-item-modal, app-add-multiple-receipts-model { display: flex; flex
 .btn--sm { padding: 4px 12px; font-size: 0.85rem; }
 .pane-status { flex: 1; display: grid; place-items: center; color: var(--rr-muted); }
 .pane-status--error { color: var(--rr-primary); }
-.pdf-iframe { inline-size: 100%; flex: 1; min-block-size: 400px; border: 1px solid var(--rr-border); border-radius: var(--rr-radius); }
-.preview-image-wrapper { flex: 1; display: grid; place-items: center; overflow: auto; }
-.image-preview { max-inline-size: 100%; max-block-size: 100%; object-fit: contain; border-radius: var(--rr-radius); }
+.file-viewer { flex: 1; min-block-size: 400px; border-radius: var(--rr-radius); overflow: hidden; }
 
 .form-pane { display: flex; flex-direction: column; padding: 24px; overflow-y: auto; }
 .detail-grid { display: flex; flex-direction: column; }
@@ -267,7 +279,7 @@ app-add-refund-item-modal, app-add-multiple-receipts-model { display: flex; flex
 .sk-box { width: 100%; max-width: 320px; height: 200px; border: 1px dashed var(--rr-border); }
 
 @media (max-width: 900px) {
-  .modal-body { grid-template-columns: 1fr; overflow-y: auto; }
+  .modal-body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
   .receipt-pane { border-inline-end: 0; border-block-end: 1px solid var(--rr-border); min-block-size: 320px; }
 }
 

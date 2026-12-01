@@ -20,30 +20,20 @@
             (input)="onSearchInput($any($event.target).value)" placeholder="Subject, destination, or requester..." />
         </div>
       </div>
-      <div class="filter-field">
-        <label for="missionDateFilter" class="filter-field__label">Start date</label>
+      <div class="filter-field filter-field--dates">
+        <div class="filter-field__head">
+          <label for="missionDateFilter" class="filter-field__label">Start date</label>
+          <button type="button" class="date-filter__clear" (click)="clearDateFilter()"
+            [disabled]="!filterDateFrom() && !filterDateTo()">Clear</button>
+        </div>
         <div class="date-filter">
-          <select class="form-control date-filter__mode" [value]="dateFilterMode()"
-            (change)="onDateFilterModeChange($any($event.target).value)" aria-label="Start date filter granularity">
-            <option value="day">By day</option>
-            <option value="month">By month</option>
-            <option value="year">By year</option>
-          </select>
-          @if (dateFilterMode() === 'day') {
-          <input id="missionDateFilter" type="date" class="form-control" [value]="filterDate()"
-            (change)="onDateFilterChange($any($event.target).value)" />
-          } @else if (dateFilterMode() === 'month') {
-          <input id="missionDateFilter" type="month" class="form-control" [value]="filterDate()"
-            (change)="onDateFilterChange($any($event.target).value)" />
-          } @else {
-          <input id="missionDateFilter" type="number" min="2000" max="2100" placeholder="YYYY"
-            class="form-control date-filter__year" [value]="filterDate()"
-            (input)="onDateFilterChange($any($event.target).value)" />
-          }
-          @if (filterDate()) {
-          <button type="button" class="date-filter__clear" (click)="onDateFilterChange('')"
-            aria-label="Clear date filter" title="Clear date filter">&times;</button>
-          }
+          <input id="missionDateFilter" type="date" class="form-control" [value]="filterDateFrom()"
+            [max]="filterDateTo() || null" (change)="onDateFromChange($any($event.target).value)"
+            aria-label="Start date from" />
+          <span class="date-filter__sep" aria-hidden="true">–</span>
+          <input type="date" class="form-control" [value]="filterDateTo()"
+            [min]="filterDateFrom() || null" (change)="onDateToChange($any($event.target).value)"
+            aria-label="Start date to" />
         </div>
       </div>
     </div>
@@ -51,12 +41,22 @@
 
   <div class="pipeline-section">
     <span class="filter-field__label">Filter by mission stage</span>
-      <nav class="mission-pipeline" aria-label="Filter by mission stage">
-        <button type="button" class="pipeline-step" [class.is-active]="isAllSelected()"
-          [attr.aria-pressed]="isAllSelected()" (click)="selectAllSections()">
-          <span class="pipeline-step__label">All</span>
-          <span class="pipeline-step__count">{{ totalMissionsCount }}</span>
-        </button>
+      <nav class="mission-pipeline" [class.is-collapsed]="!stageFiltersExpanded()" aria-label="Filter by mission stage">
+        <div class="pipeline-head">
+          <button type="button" class="pipeline-step" [class.is-active]="isAllSelected()"
+            [attr.aria-pressed]="isAllSelected()" (click)="selectAllSections()">
+            <span class="pipeline-step__label">All</span>
+            <span class="pipeline-step__count">{{ totalMissionsCount }}</span>
+          </button>
+          <button type="button" class="pipeline-toggle" [attr.aria-expanded]="stageFiltersExpanded()"
+            [attr.aria-label]="stageFiltersExpanded() ? 'Hide stage filters' : 'Show stage filters'"
+            (click)="stageFiltersExpanded.set(!stageFiltersExpanded())">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+        </div>
       <span class="pipeline-divider" aria-hidden="true"></span>
       <button type="button" class="pipeline-step" [class.is-active]="isSectionSelected('pending')"
         [attr.aria-pressed]="isSectionSelected('pending')" (click)="toggleSection('pending')">

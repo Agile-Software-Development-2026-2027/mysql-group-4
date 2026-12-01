@@ -20,7 +20,6 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { distinctUntilChanged, map, of, switchMap } from 'rxjs';
 
 import {
@@ -38,6 +37,7 @@ import { MissionService } from '../../../../services/mission.service';
 import { RefundService } from '../../../../services/refund.service';
 import { ToastService } from '../../../../services/toast.service';
 import { CurrencyConverter } from '../../currency-converter';
+import { ReceiptViewer } from '../../../../components/receipt-viewer/receipt-viewer';
 
 interface SubtypeOption {
   value: ExpenseSubtype;
@@ -57,7 +57,7 @@ function noWhitespaceValidator(): ValidatorFn {
 @Component({
   selector: 'app-add-refund-item-modal',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, ReceiptViewer],
   templateUrl: './add-refund-item-modal.html',
   styleUrl: './add-refund-item-modal.scss',
 })
@@ -73,7 +73,6 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
   private refundService = inject(RefundService);
   private missionService = inject(MissionService);
   private toastService = inject(ToastService);
-  private sanitizer = inject(DomSanitizer);
 
   ExpenseCategory = ExpenseCategory;
   ExpenseSubtype = ExpenseSubtype;
@@ -84,7 +83,7 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
   uploadError = signal<string | null>(null);
   uploadedReceipt = signal<RefundReceiptUploadDTO | null>(null);
   previewUrl = signal<string | null>(null);
-  safePdfUrl = signal<SafeResourceUrl | null>(null);
+  pdfFileUrl = signal<string | null>(null);
   private rawPdfUrl: string | null = null;
   isPdf = signal(false);
   isDragging = signal(false);
@@ -540,7 +539,7 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
     const localUrl = URL.createObjectURL(file);
     if (isPdfFile) {
       this.rawPdfUrl = localUrl;
-      this.safePdfUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(localUrl));
+      this.pdfFileUrl.set(localUrl);
     } else {
       this.previewUrl.set(localUrl);
     }
@@ -732,7 +731,7 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
       this.rawPdfUrl = null;
     }
     this.previewUrl.set(null);
-    this.safePdfUrl.set(null);
+    this.pdfFileUrl.set(null);
     this.isPdf.set(false);
   }
 

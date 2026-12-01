@@ -343,6 +343,10 @@ select.form-control:disabled {
 
 select:disabled { cursor: not-allowed; }
 
+@media (pointer: coarse) {
+  input:is([type='date'], [type='time'], [type='datetime-local'], [type='month']) { cursor: pointer; }
+}
+
 select[multiple] {
   padding-right: 12px;
   background-image: none;

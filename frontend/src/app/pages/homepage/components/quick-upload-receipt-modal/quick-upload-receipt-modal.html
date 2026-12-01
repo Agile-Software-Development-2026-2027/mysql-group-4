@@ -121,9 +121,9 @@
             </button>
           </div>
 
-          @if (isPdf() && safePdfUrl()) {
+          @if (isPdf() && pdfFileUrl()) {
             <div class="preview-frame-wrapper">
-              <iframe [src]="safePdfUrl()" class="pdf-iframe" title="PDF Receipt Preview"></iframe>
+              <app-receipt-viewer [src]="pdfFileUrl()!" kind="pdf" />
             </div>
           } @else if (!isPdf() && previewUrl()) {
             <div class="preview-image-wrapper">

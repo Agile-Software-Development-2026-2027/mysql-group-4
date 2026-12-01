@@ -82,14 +82,10 @@
                   <div class="progress-bar-indeterminate"></div>
                 </div>
               </div>
-            } @else if (isPdf() && safePdfUrl()) {
-              <div class="preview-frame-wrapper">
-                <iframe [src]="safePdfUrl()" class="pdf-iframe" title="PDF Receipt Preview"></iframe>
-              </div>
+            } @else if (isPdf() && pdfFileUrl()) {
+              <app-receipt-viewer [src]="pdfFileUrl()!" kind="pdf" />
             } @else if (!isPdf() && previewUrl()) {
-              <div class="preview-image-wrapper">
-                <img [src]="previewUrl()" alt="Receipt Preview" class="image-preview" />
-              </div>
+              <app-receipt-viewer [src]="previewUrl()!" kind="image" />
             }
           </div>
         }
