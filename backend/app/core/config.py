@@ -25,7 +25,7 @@ class Settings(BaseSettings):
 
     RECEIPT_AI_TIMEOUT_SECONDS: float = 45.0
     OLLAMA_URL: str = "http://127.0.0.1:11434"
-    OLLAMA_MODEL: str = "gemma4:latest"
+    OLLAMA_MODEL: str = "gemma4:12b"
     OLLAMA_KEEP_ALIVE: str = "2m"
     OLLAMA_VISION_ENABLED: bool = True
 
