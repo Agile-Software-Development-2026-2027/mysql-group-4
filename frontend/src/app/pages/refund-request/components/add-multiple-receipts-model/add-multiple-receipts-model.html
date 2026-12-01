@@ -1,11 +1,13 @@
-<div class="modal-backdrop" (click)="close()">
-  <div class="modal-dialog card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="batchModalTitle">
-    <header class="modal-header">
-      <div class="modal-title" id="batchModalTitle">
-        <h3>Add Several Tickets at Once</h3>
-      </div>
-      <button class="close-btn" type="button" (click)="close()" [disabled]="isProcessing()" aria-label="Close modal">✕</button>
-    </header>
+<div [class.modal-backdrop]="!embedded" [class.embedded-host]="embedded" (click)="!embedded && close()">
+  <div [class.modal-dialog]="!embedded" [class.embedded-dialog]="embedded" (click)="$event.stopPropagation()" [attr.role]="embedded ? null : 'dialog'" [attr.aria-modal]="embedded ? null : 'true'" [attr.aria-labelledby]="embedded ? null : 'batchModalTitle'">
+    @if (!embedded) {
+      <header class="modal-header">
+        <div class="modal-title" id="batchModalTitle">
+          <h3>Add Several Tickets at Once</h3>
+        </div>
+        <button class="close-btn" type="button" (click)="close()" [disabled]="isProcessing()" aria-label="Close modal">✕</button>
+      </header>
+    }
 
     <div class="modal-body" [class.modal-body--single]="!selectedFile()">
       @if (!selectedFile()) {

@@ -1,13 +1,14 @@
-<div class="modal-backdrop" (click)="close()">
-  <div class="modal-dialog card" (click)="$event.stopPropagation()" role="dialog" aria-labelledby="modalTitle">
+<div [class.modal-backdrop]="!embedded" [class.embedded-host]="embedded" (click)="!embedded && close()">
+  <div [class.modal-dialog]="!embedded" [class.embedded-dialog]="embedded" (click)="$event.stopPropagation()" [attr.role]="embedded ? null : 'dialog'" [attr.aria-labelledby]="embedded ? null : 'modalTitle'">
 
-    <!-- Header -->
-    <header class="modal-header">
-      <div class="modal-title" id="modalTitle">
-        <h3>Add Expense Item</h3>
-      </div>
-      <button class="close-btn" type="button" (click)="close()" aria-label="Close modal">✕</button>
-    </header>
+    @if (!embedded) {
+      <header class="modal-header">
+        <div class="modal-title" id="modalTitle">
+          <h3>Add Expense Item</h3>
+        </div>
+        <button class="close-btn" type="button" (click)="close()" aria-label="Close modal">✕</button>
+      </header>
+    }
 
     <div class="modal-body">
 
