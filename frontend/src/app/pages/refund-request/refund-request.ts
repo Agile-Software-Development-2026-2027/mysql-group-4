@@ -17,9 +17,10 @@ import { Topbar } from '../../components/topbar/topbar';
 import { AddRefundItemModal } from './components/add-refund-item-modal/add-refund-item-modal';
 import { AddMultipleReceiptsModel } from './components/add-multiple-receipts-model/add-multiple-receipts-model';
 import { API_CONFIG } from '../../core/config/api.config';
-import { ExpenseCategory, ExpenseSubtype, MissionDTO, RefundItemDTO, RefundItemFilterPayload, RefundItemUpdatePayload, RefundRequestDTO, RefundStatus } from '../../core/models';
+import { AVAILABLE_CURRENCIES, ExpenseCategory, ExpenseSubtype, MAX_EXPENSE_AMOUNT_EUR, MissionDTO, RefundItemDTO, RefundItemFilterPayload, RefundItemUpdatePayload, RefundRequestDTO, RefundStatus } from '../../core/models';
 import { RefundService } from '../../services/refund.service';
 import { ToastService } from '../../services/toast.service';
+import { CurrencyConverter } from './currency-converter';
 
 @Component({
   selector: 'app-refund-request',
@@ -84,6 +85,21 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
   readonly pendingReviewCount = computed(() => this.items().filter((it) => it.needsReview).length);
   readonly hasItemsPendingReview = computed(() => this.pendingReviewCount() > 0);
 
+  readonly availableCurrencies = [...AVAILABLE_CURRENCIES];
+  readonly maxExpenseAmountEur = MAX_EXPENSE_AMOUNT_EUR;
+  readonly editConverter = new CurrencyConverter(this.refundService);
+  readonly editForeignCurrency = this.editConverter.currency;
+  readonly editEuroEquivalent = this.editConverter.euroEquivalent;
+  readonly editConversionInfo = this.editConverter.conversionInfo;
+  readonly isEditConverting = this.editConverter.isConverting;
+  readonly editConversionError = this.editConverter.error;
+  readonly editConversionDate = signal<string>('');
+  readonly editMaxConversionDate = computed(() => {
+    const today = this.toDateString(new Date());
+    const missionEnd = this.mission()?.endsAt?.slice(0, 10);
+    return missionEnd && missionEnd < today ? missionEnd : today;
+  });
+
   editForm: FormGroup = this.fb.group({
     category: [ExpenseCategory.TRANSPORT, Validators.required],
     subtype: [null],
@@ -91,7 +107,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     itineraryTo: [''],
     startsAt: ['', Validators.required],
     endsAt: [''],
-    requestedAmount: [null, [Validators.required, Validators.min(0.01), Validators.max(10000)]],
+    requestedAmount: [null, [Validators.required, Validators.min(0.01)]],
     isTraceable: [true],
     description: ['', [Validators.required, Validators.maxLength(255)]],
   }, { validators: [this.dateConsistencyValidator()] });
@@ -245,12 +261,56 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     });
   }
 
-  ngOnDestroy(): void { this.revokePreviewUrl(); }
+  ngOnDestroy(): void { this.editConverter.reset(); this.revokePreviewUrl(); }
+
+  private toDateString(d: Date): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  isEditEuroAmountOverLimit(): boolean { return this.editConverter.isOverLimit(); }
+
+  isEditConversionDateValid(): boolean {
+    const dateStr = this.editConversionDate();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+    const parsed = new Date(`${dateStr}T00:00:00`);
+    return !isNaN(parsed.getTime()) && this.toDateString(parsed) === dateStr && dateStr <= this.editMaxConversionDate();
+  }
+
+  onEditCurrencyChange(value: string): void { this.editForeignCurrency.set(value || 'EUR'); this.scheduleEditConvert(0); }
+  onEditAmountChange(): void { this.scheduleEditConvert(350); }
+  onEditConversionDateChange(value: string): void {
+    this.editConversionDate.set(value);
+    this.editConverter.deferCheck(() => this.scheduleEditConvert(0));
+  }
+
+  private scheduleEditConvert(delayMs: number): void {
+    this.editConverter.schedule(
+      Number(this.editForm.get('requestedAmount')?.value),
+      this.editConversionDate(),
+      this.isEditConversionDateValid(),
+      delayMs
+    );
+  }
+
+  convertEditToEur(): void {
+    this.editConverter.convertNow(
+      Number(this.editForm.get('requestedAmount')?.value),
+      this.editConversionDate(),
+      this.isEditConversionDateValid()
+    );
+  }
 
   openItemModal(item: RefundItemDTO): void {
     const id = this.refundId();
     this.selectedItem.set(item);
     this.replacementFile.set(null);
+    this.editConverter.reset(true, true);
+    this.editForeignCurrency.set('EUR');
+    const maxDate = this.editMaxConversionDate();
+    const itemDate = item.startsAt?.slice(0, 10);
+    this.editConversionDate.set(itemDate && itemDate <= maxDate ? itemDate : maxDate);
+    this.editEuroEquivalent.set(Number(item.requestedAmount));
     this.editForm.reset({
       category: item.category,
       subtype: item.subtype ?? null,
@@ -260,7 +320,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
       endsAt: this.toInputDateTime(item.endsAt),
       requestedAmount: Number(item.requestedAmount),
       isTraceable: item.isTraceable,
-      description: item.description,
+      description: this.editConverter.splitDescription(item.description),
     });
     this.updateFormValidators(item.category);
     if (!this.isDraft()) {
@@ -380,7 +440,11 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
   saveItemChanges(): void {
     const current = this.selectedItem();
     const refundId = this.refundId();
-    if (!current || !refundId || this.editForm.invalid || this.isSaving() || !this.isDraft()) {
+    if (
+      !current || !refundId || this.editForm.invalid || this.isSaving() || !this.isDraft() ||
+      !this.isEditConversionDateValid() || this.isEditEuroAmountOverLimit() ||
+      (this.editForeignCurrency() !== 'EUR' && (this.isEditConverting() || this.editEuroEquivalent() == null))
+    ) {
       this.editForm.markAllAsTouched();
       return;
     }
@@ -389,7 +453,6 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     const cat = v.category as ExpenseCategory;
     const startsAt = this.formatToIso(v.startsAt);
     const endsAt = cat === ExpenseCategory.TRANSPORT || cat === ExpenseCategory.ACCOMMODATION ? this.formatToIso(v.endsAt) : null;
-
     const payload: RefundItemUpdatePayload = {
       category: cat,
       subtype: cat === ExpenseCategory.OTHER ? null : v.subtype,
@@ -397,9 +460,10 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
       itineraryTo: cat === ExpenseCategory.TRANSPORT ? v.itineraryTo?.trim() || null : null,
       startsAt: startsAt ?? undefined,
       endsAt,
-      requestedAmount: Number(v.requestedAmount),
+      requestedAmount: Number(this.editEuroEquivalent() ?? v.requestedAmount),
+      currency: 'EUR',
       isTraceable: Boolean(v.isTraceable),
-      description: String(v.description).trim(),
+      description: this.editConverter.appendNote(String(v.description)),
     };
 
     this.isSaving.set(true);
@@ -431,6 +495,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
   }
 
   closeItemModal(): void {
+    this.editConverter.reset(true, true);
     this.selectedItem.set(null);
     this.isReceiptLoading.set(false);
     this.isSaving.set(false);

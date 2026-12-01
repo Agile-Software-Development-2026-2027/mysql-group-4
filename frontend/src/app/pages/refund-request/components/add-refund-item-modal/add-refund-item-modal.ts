@@ -3,6 +3,7 @@ import {
   EventEmitter,
   Input,
   OnChanges,
+  OnDestroy,
   OnInit,
   Output,
   SimpleChanges,
@@ -23,9 +24,10 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { distinctUntilChanged, map, of, switchMap } from 'rxjs';
 
 import {
-  CurrencyConversionDTO,
+  AVAILABLE_CURRENCIES,
   ExpenseCategory,
   ExpenseSubtype,
+  MAX_EXPENSE_AMOUNT_EUR,
   MissionDTO,
   ReceiptAutocompleteDTO,
   RefundItemCreatePayload,
@@ -35,10 +37,7 @@ import {
 import { MissionService } from '../../../../services/mission.service';
 import { RefundService } from '../../../../services/refund.service';
 import { ToastService } from '../../../../services/toast.service';
-
-// Matches backend MAX_EXPENSE_AMOUNT: the limit applies to the final amount in EUR,
-// not to the amount printed on the receipt (which may be in a foreign currency).
-const MAX_EXPENSE_AMOUNT_EUR = 10000;
+import { CurrencyConverter } from '../../currency-converter';
 
 interface SubtypeOption {
   value: ExpenseSubtype;
@@ -62,7 +61,7 @@ function noWhitespaceValidator(): ValidatorFn {
   templateUrl: './add-refund-item-modal.html',
   styleUrl: './add-refund-item-modal.scss',
 })
-export class AddRefundItemModal implements OnInit, OnChanges {
+export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
   @Input({ required: true }) refundId!: string;
   @Input() missionStartsAt: string | null = null;
   @Input() missionEndsAt: string | null = null;
@@ -91,19 +90,15 @@ export class AddRefundItemModal implements OnInit, OnChanges {
   isDragging = signal(false);
   isSubmitting = signal(false);
 
-  isConvertingCurrency = signal(false);
-  conversionInfo = signal<CurrencyConversionDTO | null>(null);
-  foreignCurrency = signal<string>('EUR');
-  euroEquivalent = signal<number | null>(null);
+  readonly converter = new CurrencyConverter(this.refundService);
+  readonly isConvertingCurrency = this.converter.isConverting;
+  readonly conversionError = this.converter.error;
+  readonly conversionInfo = this.converter.conversionInfo;
+  readonly foreignCurrency = this.converter.currency;
+  readonly euroEquivalent = this.converter.euroEquivalent;
   private defaultCurrency = 'EUR';
   private hasExplicitCurrencySelection = false;
-  availableCurrencies = [
-    'EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CNY', 'AUD', 'CAD', 'NZD', 'SEK', 'NOK',
-    'DKK', 'PLN', 'CZK', 'HUF', 'RON', 'BGN', 'TRY', 'RUB', 'UAH', 'AED',
-    'ARS', 'BRL', 'CLP', 'COP', 'MXN', 'PEN', 'EGP', 'MAD', 'NGN', 'ZAR',
-    'ILS', 'INR', 'IDR', 'MYR', 'PHP', 'QAR', 'SAR', 'SGD', 'THB', 'TWD', 'VND',
-    'KRW', 'HKD', 'ISK', 'RSD', 'BYN',
-  ];
+  availableCurrencies = [...AVAILABLE_CURRENCIES];
   isOcrPrefilled = signal(false);
   isExtractingOcr = signal(false);
   ocrRawText = signal<string | null>(null);
@@ -112,7 +107,6 @@ export class AddRefundItemModal implements OnInit, OnChanges {
   maxIssuedDate = signal<string | null>(null);
   missionPeriodLabel = signal<string>('');
   form!: FormGroup;
-  private currencyConversionRequestVersion = 0;
 
   readonly transportSubtypes: SubtypeOption[] = [
     { value: ExpenseSubtype.TRAIN, label: 'Train' },
@@ -142,6 +136,11 @@ export class AddRefundItemModal implements OnInit, OnChanges {
     this.setupIssuedDateChangeListener();
     this.loadMissionBounds();
     this.loadCurrencyProfile();
+  }
+
+  ngOnDestroy(): void {
+    this.converter.reset();
+    this.cleanPreviews();
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -210,7 +209,7 @@ export class AddRefundItemModal implements OnInit, OnChanges {
           return;
         }
         this.foreignCurrency.set(currency);
-        this.updateEuroEquivalent();
+        this.scheduleAutoConvert(0);
       },
       error: (err) => {
         console.error('Failed to load mission currency:', err);
@@ -255,10 +254,7 @@ export class AddRefundItemModal implements OnInit, OnChanges {
 
   readonly maxExpenseAmountEur = MAX_EXPENSE_AMOUNT_EUR;
 
-  isEuroAmountOverLimit(): boolean {
-    const eur = this.euroEquivalent();
-    return eur != null && eur > MAX_EXPENSE_AMOUNT_EUR;
-  }
+  isEuroAmountOverLimit(): boolean { return this.converter.isOverLimit(); }
 
   isReceiptIssuedDateValid(): boolean {
     const control = this.form?.get('issuedDate');
@@ -414,12 +410,7 @@ export class AddRefundItemModal implements OnInit, OnChanges {
     this.form
       .get('issuedDate')
       ?.valueChanges.pipe(distinctUntilChanged())
-      .subscribe(() => {
-        this.currencyConversionRequestVersion++;
-        this.isConvertingCurrency.set(false);
-        this.conversionInfo.set(null);
-        this.updateEuroEquivalent();
-      });
+      .subscribe(() => this.converter.deferCheck(() => this.scheduleAutoConvert(0)));
   }
 
   private updateCategoryValidators(category: ExpenseCategory): void {
@@ -560,104 +551,29 @@ export class AddRefundItemModal implements OnInit, OnChanges {
 
   onForeignCurrencyChange(event: Event): void {
     const select = event.target as HTMLSelectElement;
-    this.currencyConversionRequestVersion++;
     this.hasExplicitCurrencySelection = true;
     this.foreignCurrency.set(select.value || 'EUR');
-    this.conversionInfo.set(null);
-    this.updateEuroEquivalent();
+    this.scheduleAutoConvert(0);
   }
 
-  onReceiptAmountChange(): void {
-    this.currencyConversionRequestVersion++;
-    this.conversionInfo.set(null);
-    this.updateEuroEquivalent();
-  }
+  onReceiptAmountChange(): void { this.scheduleAutoConvert(350); }
 
-  private updateEuroEquivalent(): void {
-    const amount = Number(this.form.get('requestedAmount')?.value);
-    if (!amount || amount <= 0) {
-      this.euroEquivalent.set(null);
-      return;
-    }
-    if (this.foreignCurrency() === 'EUR') {
-      this.euroEquivalent.set(Number(amount.toFixed(2)));
-    } else {
-      this.euroEquivalent.set(null);
-    }
+  private scheduleAutoConvert(delayMs: number): void {
+    this.converter.schedule(
+      Number(this.form?.get('requestedAmount')?.value),
+      String(this.form?.get('issuedDate')?.value ?? ''),
+      this.isReceiptIssuedDateValid(),
+      delayMs
+    );
   }
 
   convertToEur(): void {
-    if (!this.isReceiptIssuedDateValid()) {
-      this.form.get('issuedDate')?.markAsTouched();
-      this.form.updateValueAndValidity();
-      this.toastService.showError(
-        'Enter a valid receipt issue date within the mission period before converting.',
-        'Issued Date Required'
-      );
-      return;
-    }
-
-    const rawAmount = Number(this.form.get('requestedAmount')?.value);
-    const curr = this.foreignCurrency();
-    const issuedDate = this.form.get('issuedDate')?.value as string;
-    if (!rawAmount || rawAmount <= 0) {
-      this.toastService.showError('Enter a valid amount to convert.', 'Invalid Amount');
-      return;
-    }
-    if (curr === 'EUR') {
-      this.euroEquivalent.set(Number(rawAmount.toFixed(2)));
-      this.conversionInfo.set({
-        originalCurrency: 'EUR',
-        originalAmount: rawAmount,
-        convertedAmount: Number(rawAmount.toFixed(2)),
-        rate: 1,
-      });
-      return;
-    }
-
-    this.isConvertingCurrency.set(true);
-    const requestVersion = ++this.currencyConversionRequestVersion;
-    this.refundService.convertCurrencyToEur(rawAmount, curr, issuedDate).subscribe({
-      next: (res) => {
-        if (requestVersion !== this.currencyConversionRequestVersion) {
-          return;
-        }
-        this.isConvertingCurrency.set(false);
-        this.conversionInfo.set(res);
-        this.euroEquivalent.set(res.convertedAmount);
-        this.form.patchValue({ currency: 'EUR' });
-        const currentDesc = (this.form.get('description')?.value || '').trim();
-        const note = `[Converted from ${res.originalAmount} ${res.originalCurrency} @ ${res.rate}]`;
-        if (!currentDesc.includes(note)) {
-          const nextDesc = currentDesc ? `${currentDesc} ${note}` : note;
-          this.form.patchValue({ description: nextDesc.slice(0, 255) });
-        }
-        this.toastService.showSuccess(
-          `${res.originalAmount} ${res.originalCurrency} converted to €${res.convertedAmount}`,
-          'Currency Converted'
-        );
-      },
-      error: (err) => {
-        if (requestVersion !== this.currencyConversionRequestVersion) {
-          return;
-        }
-        this.isConvertingCurrency.set(false);
-        const body = err?.error;
-        let msg = 'Unable to convert currency right now.';
-        if (typeof body?.detail === 'string') {
-          msg = body.detail;
-        } else if (Array.isArray(body?.detail)) {
-          msg = body.detail
-            .map((item: { msg?: string; loc?: (string | number)[] }) =>
-              item.msg ?? String(item.loc?.join('.') ?? 'Invalid request')
-            )
-            .join('; ');
-        } else if (typeof body?.message === 'string') {
-          msg = body.message;
-        }
-        this.toastService.showError(msg, 'Conversion Failed');
-      },
-    });
+    this.converter.convertNow(
+      Number(this.form.get('requestedAmount')?.value),
+      String(this.form.get('issuedDate')?.value ?? ''),
+      this.isReceiptIssuedDateValid(),
+      () => this.form.patchValue({ currency: 'EUR' })
+    );
   }
 
   private triggerOcrExtraction(file: File): void {
@@ -743,18 +659,15 @@ export class AddRefundItemModal implements OnInit, OnChanges {
 
         this.populateFromOcr(patch);
         if (dto.convertedAmountEur && dto.exchangeRate) {
-          const extractedCurrency = dto.currency?.toUpperCase() ?? 'EUR';
-          this.conversionInfo.set({
-            originalCurrency: extractedCurrency,
-            originalAmount: dto.amount ?? 0,
-            convertedAmount: dto.convertedAmountEur,
-            rate: dto.exchangeRate,
-          });
-          this.euroEquivalent.set(dto.convertedAmountEur);
-        } else if (this.foreignCurrency() === 'EUR' && dto.amount != null) {
-          this.euroEquivalent.set(dto.amount);
+          this.converter.applyPrefilled(
+            dto.currency?.toUpperCase() ?? 'EUR',
+            dto.amount ?? 0,
+            dto.convertedAmountEur,
+            dto.exchangeRate,
+            dto.issuedDate
+          );
         } else {
-          this.euroEquivalent.set(null);
+          this.scheduleAutoConvert(0);
         }
         this.toastService.showSuccess(
           'Receipt analyzed with AI. Fields have been pre-filled.',
@@ -803,11 +716,9 @@ export class AddRefundItemModal implements OnInit, OnChanges {
     this.isOcrPrefilled.set(false);
     this.isExtractingOcr.set(false);
     this.ocrRawText.set(null);
-    this.isConvertingCurrency.set(false);
-    this.conversionInfo.set(null);
+    this.converter.reset();
     this.hasExplicitCurrencySelection = false;
     this.foreignCurrency.set(this.defaultCurrency);
-    this.euroEquivalent.set(null);
     this.form.patchValue({ requestedAmount: null, currency: 'EUR' });
   }
 
@@ -839,7 +750,7 @@ export class AddRefundItemModal implements OnInit, OnChanges {
       return;
     }
 
-    if (this.foreignCurrency() !== 'EUR' && this.euroEquivalent() == null) {
+    if (this.foreignCurrency() !== 'EUR' && (this.isConvertingCurrency() || this.euroEquivalent() == null)) {
       this.toastService.showError(
         'Convert the receipt amount to EUR before saving.',
         'Currency Conversion Required'
@@ -872,7 +783,7 @@ export class AddRefundItemModal implements OnInit, OnChanges {
       isTraceable: !!val.isTraceable,
       receiptFilePath: this.uploadedReceipt()!.receiptFilePath,
       receiptOriginalFilename: this.uploadedReceipt()!.receiptOriginalFilename,
-      description: val.description.trim(),
+      description: this.converter.appendNote(val.description),
     };
 
     this.isSubmitting.set(true);

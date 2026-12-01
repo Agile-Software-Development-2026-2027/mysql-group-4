@@ -441,67 +441,29 @@ $radius: 4px;
   }
 }
 
-.currency-conversion {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-
-  @media (max-width: 600px) {
-    align-items: stretch;
-    flex-direction: column;
-  }
-}
-
-.btn-convert-currency {
-  min-height: 42px;
-  padding: 8px 14px;
-  border-radius: 6px;
-  border: 1px solid #0284c7;
-  background: #0ea5e9;
-  color: $white;
-  font-size: 0.84rem;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.15s;
-
-  &:hover:not(:disabled) {
-    background: #0284c7;
-  }
-
-  &:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-}
-
 .eur-equivalent {
-  flex: 1;
-  min-height: 42px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 12px;
-  background: #f8fafc;
-  border: 1px solid $border;
-  border-radius: 6px;
+  background: $bg;
+  font-variant-numeric: tabular-nums;
 
-  &__label {
-    color: $text-muted;
-    font-size: 0.85rem;
-    font-weight: 600;
-  }
+  &__value { color: $text; font-weight: 700; }
+  &__rate { color: $text-muted; font-size: 0.85rem; }
+  &__status { color: $text-muted; font-size: 0.9rem; }
+  &__empty { color: $text-muted; font-size: 0.9rem; }
+  &__err { color: $primary; font-size: 0.9rem; font-weight: 600; }
+}
 
-  &__value {
-    color: $success;
-    font-size: 1.05rem;
-  }
-
-  &__empty {
-    color: #9a6700;
-    font-size: 0.85rem;
-  }
+.eur-retry-btn {
+  padding: 2px 8px; border: 1px solid $primary; border-radius: 4px; background: $white; color: $primary; font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+  &:hover { background: $primary; color: $white; }
+}
+.locked-conversion-note {
+  margin-top: 6px; padding: 6px 10px; border: 1px solid $border; border-radius: $radius; background: $bg;
+  display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: $text-muted; user-select: none;
+  &__badge { padding: 1px 6px; border-radius: 999px; background: $border; color: $text; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; flex-shrink: 0; }
 }
 
 // Footer

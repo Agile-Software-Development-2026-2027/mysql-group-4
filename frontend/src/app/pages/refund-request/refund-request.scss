@@ -209,6 +209,25 @@ app-add-refund-item-modal, app-add-multiple-receipts-model { display: flex; flex
 .form-pane { display: flex; flex-direction: column; padding: 24px; overflow-y: auto; }
 .detail-grid { display: flex; flex-direction: column; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.amount-row { grid-template-columns: 2fr 1fr; }
+.eur-equivalent {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--rr-surface-alt); font-variant-numeric: tabular-nums;
+  &__value { color: var(--rr-text); font-weight: 700; }
+  &__rate { color: var(--rr-muted); font-size: 0.85rem; }
+  &__status, &__empty { color: var(--rr-muted); font-size: 0.9rem; }
+  &__err { color: var(--rr-primary); font-size: 0.9rem; font-weight: 600; }
+}
+.eur-retry-btn {
+  padding: 2px 8px; border: 1px solid var(--rr-primary); border-radius: var(--radius-sm);
+  background: var(--rr-surface); color: var(--rr-primary); font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+  &:hover { background: var(--rr-primary); color: #fff; }
+}
+.locked-conversion-note {
+  margin-top: 6px; padding: 6px 10px; border: 1px solid var(--rr-border); border-radius: var(--radius-sm); background: var(--rr-surface-alt);
+  display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--rr-muted); user-select: none;
+  &__badge { padding: 1px 6px; border-radius: 999px; background: var(--rr-border); color: var(--rr-text); font-size: 0.7rem; font-weight: 700; text-transform: uppercase; flex-shrink: 0; }
+}
 .checkbox-group { display: flex; align-items: flex-end; padding-block-end: 8px; label { display: flex; align-items: center; margin: 0; cursor: pointer; } }
 .modal-footer { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 14px 24px; background: var(--rr-surface-alt); border-block-start: 1px solid var(--rr-border); }
 

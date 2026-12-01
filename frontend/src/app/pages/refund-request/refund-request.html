@@ -385,7 +385,7 @@
 
               @if (currentSubtypes.length) {
                 <div class="form-group">
-                  <label for="editSubtype">Subtype</label>
+                  <label for="editSubtype">Expense Subtype *</label>
                   <select id="editSubtype" formControlName="subtype" class="form-control">
                     @for (opt of currentSubtypes; track opt.value) {
                       <option [value]="opt.value">{{ opt.label }}</option>
@@ -393,6 +393,17 @@
                   </select>
                 </div>
               }
+
+              <div class="form-group">
+                <label for="editConversionDate">Receipt Issued Date *</label>
+                <input id="editConversionDate" class="form-control" type="date" [value]="editConversionDate()"
+                       [max]="editMaxConversionDate()" [disabled]="!isDraft()"
+                       [class.is-invalid]="!isEditConversionDateValid()"
+                       (input)="onEditConversionDateChange($any($event.target).value)" />
+                @if (!isEditConversionDateValid()) {
+                  <span class="form-error">Enter a valid date up to {{ editMaxConversionDate() }}.</span>
+                }
+              </div>
 
               @if (editForm.value.category === ExpenseCategory.TRANSPORT) {
                 <div class="form-row">
@@ -441,20 +452,71 @@
                 }
               </div>
 
-              <div class="form-row">
+              <div class="form-row amount-row">
                 <div class="form-group">
-                  <label for="editAmount">Requested Amount ({{ item.currency }}) *</label>
+                  <label for="editAmount">Receipt Amount *</label>
                   <input id="editAmount" class="form-control" type="number" step="0.01" min="0.01"
-                         formControlName="requestedAmount" />
+                         formControlName="requestedAmount" (input)="onEditAmountChange()"
+                         [class.is-invalid]="(editForm.get('requestedAmount')?.invalid && editForm.get('requestedAmount')?.touched) || (editForeignCurrency() === 'EUR' && isEditEuroAmountOverLimit())" />
+                  @if (editForm.get('requestedAmount')?.invalid && editForm.get('requestedAmount')?.touched) {
+                    <span class="form-error">Please enter a valid amount (at least 0.01).</span>
+                  } @else if (editForeignCurrency() === 'EUR' && isEditEuroAmountOverLimit()) {
+                    <span class="form-error">Cannot exceed € {{ maxExpenseAmountEur | number:'1.2-2' }}.</span>
+                  }
                 </div>
-                <div class="form-group checkbox-group">
-                  <label><input type="checkbox" formControlName="isTraceable" /> Traceable Payment</label>
+                <div class="form-group">
+                  <label for="editCurrency">Currency *</label>
+                  <select id="editCurrency" class="form-control" [value]="editForeignCurrency()"
+                          [disabled]="!isDraft()" (change)="onEditCurrencyChange($any($event.target).value)">
+                    @for (curr of availableCurrencies; track curr) {
+                      <option [value]="curr">{{ curr }}</option>
+                    }
+                  </select>
                 </div>
+              </div>
+
+              @if (editForeignCurrency() !== 'EUR') {
+                <div class="form-group">
+                  <label>Amount in EUR (auto-converted)</label>
+                  <div class="form-control eur-equivalent" role="status" aria-live="polite"
+                       [class.is-invalid]="editConversionError() || isEditEuroAmountOverLimit()">
+                    @if (isEditConverting()) {
+                      <span class="eur-equivalent__status">Converting...</span>
+                    } @else if (editConversionError()) {
+                      <span class="eur-equivalent__err">Conversion failed</span>
+                      <button type="button" class="eur-retry-btn" (click)="convertEditToEur()">Retry</button>
+                    } @else if (editEuroEquivalent() != null) {
+                      <strong class="eur-equivalent__value">€ {{ editEuroEquivalent() | number:'1.2-2' }}</strong>
+                      @if (editConversionInfo(); as conv) {
+                        <span class="eur-equivalent__rate">1 {{ conv.originalCurrency }} = {{ conv.rate }} EUR</span>
+                      }
+                    } @else {
+                      <span class="eur-equivalent__empty">
+                        {{ !isEditConversionDateValid() ? 'Enter receipt issued date to convert' : 'Enter receipt amount to convert' }}
+                      </span>
+                    }
+                  </div>
+                  @if (isEditEuroAmountOverLimit()) {
+                    <span class="form-error">Cannot exceed € {{ maxExpenseAmountEur | number:'1.2-2' }}.</span>
+                  } @else if (editConversionError(); as err) {
+                    <span class="form-error">{{ err }}</span>
+                  }
+                </div>
+              }
+
+              <div class="form-group checkbox-group">
+                <label><input type="checkbox" formControlName="isTraceable" /> Traceable Payment</label>
               </div>
 
               <div class="form-group">
                 <label for="editDesc">Description *</label>
                 <textarea id="editDesc" class="form-control" rows="3" formControlName="description"></textarea>
+                @if (editConverter.formattedNote(); as note) {
+                  <div class="locked-conversion-note" role="note">
+                    <span class="locked-conversion-note__badge">Locked</span>
+                    <span>{{ note }}</span>
+                  </div>
+                }
               </div>
             </div>
           </form>
@@ -464,7 +526,8 @@
           <button class="btn btn--outline" type="button" (click)="closeItemModal()"
                   [disabled]="isSaving()">{{ isDraft() ? 'Cancel' : 'Close' }}</button>
           @if (isDraft()) {
-            <button class="btn" type="button" (click)="saveItemChanges()" [disabled]="editForm.invalid || isSaving()">
+            <button class="btn" type="button" (click)="saveItemChanges()"
+                    [disabled]="editForm.invalid || isSaving() || !isEditConversionDateValid() || isEditConverting() || isEditEuroAmountOverLimit() || (editForeignCurrency() !== 'EUR' && editEuroEquivalent() == null)">
               {{ isSaving() ? 'Saving...' : 'Save Changes' }}
             </button>
           }
