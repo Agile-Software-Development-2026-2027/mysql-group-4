@@ -108,13 +108,6 @@
             ✨ <strong>AI Auto-Fill:</strong> Scanning receipt text and detecting expense details...
           </div>
         }
-        @if (conversionInfo(); as conv) {
-          <div class="ocr-conversion-banner" role="status">
-            💱 <strong>Currency conversion:</strong>
-            {{ conv.originalAmount }} {{ conv.originalCurrency }} = <strong>{{ conv.convertedAmount }} EUR</strong>
-            <span class="ocr-rate-note">(Rate: {{ conv.rate }})</span>
-          </div>
-        }
         @if (isOcrPrefilled()) {
           <div class="upload-error-alert" role="status">
             Fields were auto-filled from your receipt. Please review and correct any inaccurate values before saving.
@@ -273,7 +266,7 @@
             }
           </div>
 
-          <!-- Receipt amount and currency -->
+          <!-- Receipt amount, currency and live EUR conversion -->
           <div class="currency-section">
             <div class="form-row amount-row">
               <div class="form-group amount-group">
@@ -287,14 +280,16 @@
                   class="form-control"
                   placeholder="Amount on receipt"
                   (input)="onReceiptAmountChange()"
-                  [class.is-invalid]="form.get('requestedAmount')?.invalid && form.get('requestedAmount')?.touched"
+                  [class.is-invalid]="(form.get('requestedAmount')?.invalid && form.get('requestedAmount')?.touched) || (foreignCurrency() === 'EUR' && isEuroAmountOverLimit())"
                 />
                 @if (form.get('requestedAmount')?.invalid && form.get('requestedAmount')?.touched) {
                   <span class="form-error">Please enter a valid amount (at least 0.01).</span>
+                } @else if (foreignCurrency() === 'EUR' && isEuroAmountOverLimit()) {
+                  <span class="form-error">Cannot exceed € {{ maxExpenseAmountEur | number:'1.2-2' }}.</span>
                 }
               </div>
               <div class="form-group currency-group">
-                <label for="foreignCurrencySelect">Receipt currency *</label>
+                <label for="foreignCurrencySelect">Currency *</label>
                 <select
                   id="foreignCurrencySelect"
                   class="form-control converter-select"
@@ -308,32 +303,34 @@
               </div>
             </div>
 
-            <div class="currency-conversion">
-              @if (foreignCurrency() !== 'EUR') {
-                <button
-                  type="button"
-                  class="btn-convert-currency"
-                  (click)="convertToEur()"
-                  [disabled]="isConvertingCurrency() || form.get('requestedAmount')?.invalid || !isReceiptIssuedDateValid()"
-                >
-                  {{ isConvertingCurrency() ? 'Converting...' : 'Convert ' + foreignCurrency() + ' to EUR' }}
-                </button>
-              }
-
-              <div class="eur-equivalent" role="status" aria-live="polite">
-                <span class="eur-equivalent__label">Final amount in EUR</span>
-                @if (euroEquivalent() != null) {
-                  <strong class="eur-equivalent__value">€ {{ euroEquivalent() | number:'1.2-2' }}</strong>
-                  @if (isEuroAmountOverLimit()) {
-                    <span class="form-error">Cannot exceed € {{ maxExpenseAmountEur | number:'1.2-2' }}.</span>
+            @if (foreignCurrency() !== 'EUR') {
+              <div class="form-group eur-group">
+                <label>Amount in EUR (auto-converted)</label>
+                <div class="form-control eur-equivalent" role="status" aria-live="polite"
+                     [class.is-invalid]="conversionError() || isEuroAmountOverLimit()">
+                  @if (isConvertingCurrency()) {
+                    <span class="eur-equivalent__status">Converting...</span>
+                  } @else if (conversionError()) {
+                    <span class="eur-equivalent__err">Conversion failed</span>
+                    <button type="button" class="eur-retry-btn" (click)="convertToEur()">Retry</button>
+                  } @else if (euroEquivalent() != null) {
+                    <strong class="eur-equivalent__value">€ {{ euroEquivalent() | number:'1.2-2' }}</strong>
+                    @if (conversionInfo(); as conv) {
+                      <span class="eur-equivalent__rate">1 {{ conv.originalCurrency }} = {{ conv.rate }} EUR</span>
+                    }
+                  } @else {
+                    <span class="eur-equivalent__empty">
+                      {{ !isReceiptIssuedDateValid() ? 'Enter receipt issued date to convert' : 'Enter receipt amount to convert' }}
+                    </span>
                   }
-                } @else {
-                  <span class="eur-equivalent__empty">
-                    {{ foreignCurrency() === 'EUR' ? 'Enter the receipt amount' : 'Conversion required' }}
-                  </span>
+                </div>
+                @if (isEuroAmountOverLimit()) {
+                  <span class="form-error">Cannot exceed € {{ maxExpenseAmountEur | number:'1.2-2' }}.</span>
+                } @else if (conversionError(); as err) {
+                  <span class="form-error">{{ err }}</span>
                 }
               </div>
-            </div>
+            }
           </div>
 
           <!-- Traceable Checkbox -->
@@ -358,6 +355,12 @@
             @if (form.get('description')?.invalid && form.get('description')?.touched) {
               <span class="form-error">Description is required (maximum 255 characters).</span>
             }
+            @if (converter.formattedNote(); as note) {
+              <div class="locked-conversion-note" role="note">
+                <span class="locked-conversion-note__badge">Locked</span>
+                <span>{{ note }}</span>
+              </div>
+            }
           </div>
 
         </form>
@@ -379,7 +382,7 @@
           class="btn btn-submit"
           type="button"
           (click)="submit()"
-          [disabled]="form.invalid || !uploadedReceipt() || isSubmitting() || isUploading() || (foreignCurrency() !== 'EUR' && euroEquivalent() == null) || isEuroAmountOverLimit()"
+          [disabled]="form.invalid || !uploadedReceipt() || isSubmitting() || isUploading() || isConvertingCurrency() || (foreignCurrency() !== 'EUR' && euroEquivalent() == null) || isEuroAmountOverLimit()"
         >
           @if (isSubmitting()) {
             <span class="btn-spinner" aria-label="Saving..."></span>

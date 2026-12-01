@@ -155,6 +155,16 @@ export interface RefundOverviewDTO {
   approvedAt?: string | null;
 }
 
+export const MAX_EXPENSE_AMOUNT_EUR = 10000;
+
+export const AVAILABLE_CURRENCIES: readonly string[] = [
+  'EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CNY', 'AUD', 'CAD', 'NZD', 'SEK', 'NOK',
+  'DKK', 'PLN', 'CZK', 'HUF', 'RON', 'BGN', 'TRY', 'RUB', 'UAH', 'AED',
+  'ARS', 'BRL', 'CLP', 'COP', 'MXN', 'PEN', 'EGP', 'MAD', 'NGN', 'ZAR',
+  'ILS', 'INR', 'IDR', 'MYR', 'PHP', 'QAR', 'SAR', 'SGD', 'THB', 'TWD', 'VND',
+  'KRW', 'HKD', 'ISK', 'RSD', 'BYN',
+];
+
 export interface CurrencyConversionDTO {
   originalCurrency: string;
   originalAmount: number;

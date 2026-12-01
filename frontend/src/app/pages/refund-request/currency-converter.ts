@@ -1,0 +1,118 @@
+import { computed, signal } from '@angular/core';
+import { CurrencyConversionDTO, MAX_EXPENSE_AMOUNT_EUR } from '../../core/models';
+import { RefundService } from '../../services/refund.service';
+
+const NOTE_RE = /\s*\[Converted(?:\s+from|:)[^\]]+\]/g;
+
+export class CurrencyConverter {
+  readonly currency = signal<string>('EUR');
+  readonly euroEquivalent = signal<number | null>(null);
+  readonly conversionInfo = signal<CurrencyConversionDTO | null>(null);
+  readonly lockedNote = signal<string | null>(null);
+  readonly isConverting = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly formattedNote = computed(() => {
+    const conv = this.conversionInfo();
+    if (conv && conv.originalCurrency !== 'EUR') {
+      const orig = Number(conv.originalAmount).toFixed(2);
+      const eur = Number(conv.convertedAmount).toFixed(2);
+      return `[Converted: ${orig} ${conv.originalCurrency} → €${eur} (1 ${conv.originalCurrency} = ${conv.rate} EUR)]`;
+    }
+    return this.lockedNote();
+  });
+
+  private rateCache = new Map<string, number>();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private version = 0;
+
+  constructor(private refundService: RefundService) {}
+
+  isOverLimit(): boolean {
+    const eur = this.euroEquivalent();
+    return eur != null && eur > MAX_EXPENSE_AMOUNT_EUR;
+  }
+
+  reset(clearResult = true, clearLocked = false): void {
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    this.version++;
+    this.isConverting.set(false);
+    this.error.set(null);
+    if (clearResult) { this.conversionInfo.set(null); this.euroEquivalent.set(null); }
+    if (clearLocked) this.lockedNote.set(null);
+  }
+
+  splitDescription(raw: string): string {
+    const match = raw.match(NOTE_RE);
+    this.lockedNote.set(match ? match[match.length - 1].trim() : null);
+    return raw.replace(NOTE_RE, '').trim();
+  }
+
+  applyPrefilled(currency: string, originalAmount: number, convertedAmount: number, rate: number, issuedDate?: string | null): void {
+    this.reset(false);
+    if (issuedDate && currency !== 'EUR') this.rateCache.set(`${currency}|${issuedDate}`, Number(rate));
+    this.conversionInfo.set({ originalCurrency: currency, originalAmount, convertedAmount, rate });
+    this.euroEquivalent.set(convertedAmount);
+  }
+
+  deferCheck(fn: () => void, delayMs = 150): void {
+    this.reset(this.currency() !== 'EUR');
+    this.timer = setTimeout(() => { this.timer = null; fn(); }, delayMs);
+  }
+
+  schedule(rawAmount: number, issuedDate: string, isDateValid: boolean, delayMs: number): void {
+    this.reset(false);
+    const curr = this.currency();
+    if (!rawAmount || rawAmount <= 0) { this.conversionInfo.set(null); this.euroEquivalent.set(null); return; }
+    if (curr === 'EUR') { this.conversionInfo.set(null); this.euroEquivalent.set(Number(rawAmount.toFixed(2))); return; }
+    if (!isDateValid) { this.conversionInfo.set(null); this.euroEquivalent.set(null); return; }
+
+    const cachedRate = this.rateCache.get(`${curr}|${issuedDate}`);
+    if (cachedRate != null) {
+      const convertedAmount = Math.round((rawAmount * cachedRate + Number.EPSILON) * 100) / 100;
+      this.conversionInfo.set({ originalCurrency: curr, originalAmount: rawAmount, convertedAmount, rate: cachedRate });
+      this.euroEquivalent.set(convertedAmount);
+      return;
+    }
+
+    this.conversionInfo.set(null);
+    this.euroEquivalent.set(null);
+    if (delayMs > 0) this.timer = setTimeout(() => { this.timer = null; this.convertNow(rawAmount, issuedDate, isDateValid); }, delayMs);
+    else this.convertNow(rawAmount, issuedDate, isDateValid);
+  }
+
+  convertNow(rawAmount: number, issuedDate: string, isDateValid: boolean, onSuccess?: () => void): void {
+    this.reset(false);
+    const curr = this.currency();
+    if (!rawAmount || rawAmount <= 0 || !isDateValid) return;
+    if (curr === 'EUR') { this.conversionInfo.set(null); this.euroEquivalent.set(Number(rawAmount.toFixed(2))); return; }
+
+    this.isConverting.set(true);
+    const reqVersion = this.version;
+    this.refundService.convertCurrencyToEur(rawAmount, curr, issuedDate).subscribe({
+      next: (res) => {
+        if (reqVersion !== this.version) return;
+        this.isConverting.set(false);
+        this.rateCache.set(`${curr}|${issuedDate}`, Number(res.rate));
+        this.conversionInfo.set(res);
+        this.euroEquivalent.set(res.convertedAmount);
+        onSuccess?.();
+      },
+      error: (err) => {
+        if (reqVersion !== this.version) return;
+        this.isConverting.set(false);
+        const body = err?.error;
+        this.error.set(
+          typeof body?.detail === 'string' ? body.detail : typeof body?.message === 'string' ? body.message : 'Unable to convert currency right now.'
+        );
+      },
+    });
+  }
+
+  appendNote(description: string): string {
+    const base = description.replace(NOTE_RE, '').trim();
+    const note = this.formattedNote();
+    if (!note) return base.slice(0, 255);
+    const maxBase = Math.max(0, 255 - note.length - 1);
+    return base ? `${base.slice(0, maxBase).trimEnd()} ${note}` : note.slice(0, 255);
+  }
+}
