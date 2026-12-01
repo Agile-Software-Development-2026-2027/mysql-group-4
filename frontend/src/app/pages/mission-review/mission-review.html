@@ -21,21 +21,6 @@
         </div>
       </div>
       <div class="filter-field">
-        <label for="missionStatusFilter" class="filter-field__label">Status</label>
-        <select id="missionStatusFilter" class="form-control status-select" [value]="activeSection"
-          (change)="selectTab($any($event.target).value)">
-          <option value="all">All ({{ totalMissionsCount }})</option>
-          <option value="pending">{{ pendingLabel }} ({{ pendingMissions.length }})</option>
-          <option value="approved">Approved ({{ approvedMissions.length }})</option>
-          @if (viewMode === 'requester') {
-          <option value="to-reimburse">Ready for Refund ({{ readyForRefundMissions.length }})</option>
-          <option value="refund-review">Awaiting Refund ({{ refundReviewMissions.length }})</option>
-          }
-          <option value="completed">Reimbursed ({{ completedMissions.length }})</option>
-          <option value="rejected">Rejected ({{ rejectedMissions.length }})</option>
-        </select>
-      </div>
-      <div class="filter-field">
         <label for="missionDateFilter" class="filter-field__label">Start date</label>
         <div class="date-filter">
           <select class="form-control date-filter__mode" [value]="dateFilterMode()"
@@ -64,6 +49,62 @@
     </div>
   </header>
 
+  <div class="pipeline-section">
+    <span class="filter-field__label">Filter by mission stage</span>
+      <nav class="mission-pipeline" aria-label="Filter by mission stage">
+        <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'all'"
+          (click)="selectTab('all')">
+          <span class="pipeline-step__count">{{ totalMissionsCount }}</span>
+          <span class="pipeline-step__label">All</span>
+        </button>
+      <span class="pipeline-divider" aria-hidden="true"></span>
+      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'pending'"
+        (click)="selectTab(activeSection === 'pending' ? 'all' : 'pending')">
+        <span class="pipeline-step__count">{{ pendingMissions.length }}</span>
+        <span class="pipeline-step__label">{{ pendingLabel }}</span>
+      </button>
+      <span class="pipeline-arrow" aria-hidden="true">›</span>
+      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'approved'"
+        (click)="selectTab(activeSection === 'approved' ? 'all' : 'approved')">
+        <span class="pipeline-step__count">{{ approvedMissions.length }}</span>
+        <span class="pipeline-step__label">Approved</span>
+      </button>
+      @if (viewMode === 'requester') {
+      <span class="pipeline-arrow" aria-hidden="true">›</span>
+      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'active'"
+        (click)="selectTab(activeSection === 'active' ? 'all' : 'active')">
+        <span class="pipeline-step__count">{{ activeMissions.length }}</span>
+        <span class="pipeline-step__label">Active</span>
+      </button>
+      <span class="pipeline-arrow" aria-hidden="true">›</span>
+      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'to-reimburse'"
+        (click)="selectTab(activeSection === 'to-reimburse' ? 'all' : 'to-reimburse')">
+        <span class="pipeline-step__count">{{ readyForRefundMissions.length }}</span>
+        <span class="pipeline-step__label">Ready for Refund</span>
+      </button>
+      <span class="pipeline-arrow" aria-hidden="true">›</span>
+      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'refund-review'"
+        (click)="selectTab(activeSection === 'refund-review' ? 'all' : 'refund-review')">
+        <span class="pipeline-step__count">{{ refundReviewMissions.length }}</span>
+        <span class="pipeline-step__label">Awaiting Refund</span>
+      </button>
+      }
+      <span class="pipeline-arrow" aria-hidden="true">›</span>
+      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'completed'"
+        (click)="selectTab(activeSection === 'completed' ? 'all' : 'completed')">
+        <span class="pipeline-step__count">{{ completedMissions.length }}</span>
+        <span class="pipeline-step__label">Reimbursed</span>
+      </button>
+      <span class="pipeline-divider" aria-hidden="true"></span>
+      <button type="button" class="pipeline-step pipeline-step--rejected"
+        [class.is-active]="activeSection === 'rejected'"
+        (click)="selectTab(activeSection === 'rejected' ? 'all' : 'rejected')">
+        <span class="pipeline-step__count">{{ rejectedMissions.length }}</span>
+        <span class="pipeline-step__label">Rejected</span>
+      </button>
+    </nav>
+  </div>
+
   <div class="mission-list">
     @if (isLoadingMissions()) {
     @for (n of [1, 2, 3, 4]; track n) {
@@ -83,7 +124,9 @@
     <button type="button" class="card mission-row" (click)="openDetail(item.mission)">
       <div class="mission-row__head">
         <h3>{{ item.mission.subject }}</h3>
+        @if (activeSection === 'all') {
         <span class="badge badge--{{ item.statusKey }}">{{ item.statusLabel }}</span>
+        }
       </div>
       <div class="mission-row__bottom">
         <div class="mission-row__meta">
@@ -159,52 +202,90 @@
   @if (selectedMission) {
   <div class="detail-wrapper">
     <div class="detail-topbar">
-      <button type="button" class="btn btn--outline" (click)="goBack()">&larr; Go back</button>
-      <span class="badge badge--{{ getStatusMeta(selectedMission).key }}">{{ getStatusMeta(selectedMission).label
-        }}</span>
+      <button type="button" class="back-btn" (click)="goBack()" aria-label="Go back" title="Go back">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+          aria-hidden="true">
+          <line x1="19" y1="12" x2="5" y2="12" />
+          <polyline points="12 19 5 12 12 5" />
+        </svg>
+      </button>
+      <span class="detail-topbar__title">{{ viewMode === 'manager' ? 'Mission Approval' : 'My Mission Request' }}</span>
     </div>
 
-    <section class="card detail-card">
-      <div class="detail-main-header">
-        <h1>{{ selectedMission.subject }}</h1>
-        <p class="subtitle">Mission details, attached documents, and approval status</p>
-      </div>
+    <section class="card detail-sheet">
+      <div class="detail-section detail-hero">
+        <div class="detail-hero__top">
+          <div class="detail-hero__info">
+            <h1>{{ selectedMission.subject }}</h1>
+            <div class="detail-meta-strip">
+              <span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                  <circle cx="12" cy="10" r="3" />
+                </svg>
+                {{ selectedMission.destination }}
+              </span>
+              <span class="tabular">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="18" rx="2" />
+                  <line x1="16" y1="2" x2="16" y2="6" />
+                  <line x1="8" y1="2" x2="8" y2="6" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+                {{ selectedMission.startsAt | date:'dd/MM/yyyy HH:mm' }} – {{ selectedMission.endsAt | date:'dd/MM/yyyy
+                HH:mm' }} ({{ getMissionDuration(selectedMission) }})
+              </span>
+            </div>
+          </div>
 
-      <div class="detail-box">
-        <div class="detail-grid">
-          <div class="detail-item">
-            <span class="label">Requester</span>
-            <span class="value">{{ selectedMission.requesterName }} {{ selectedMission.requesterSurname }}</span>
-          </div>
-          <div class="detail-item">
-            <span class="label">Requester Email</span>
-            <span class="value">{{ selectedMission.requesterEmail }}</span>
-          </div>
-          <div class="detail-item full-width">
-            <span class="label">Destination</span>
-            <span class="value">{{ selectedMission.destination }}</span>
-          </div>
-          <div class="detail-item">
-            <span class="label">Start Date</span>
-            <span class="value tabular">{{ selectedMission.startsAt | date:'dd/MM/yyyy' }}</span>
-          </div>
-          <div class="detail-item">
-            <span class="label">End Date</span>
-            <span class="value tabular">{{ selectedMission.endsAt | date:'dd/MM/yyyy' }}</span>
-          </div>
-          <div class="detail-item highlight-cost cost-pair">
-            <div class="cost-pair__col">
+          <div class="detail-hero__budget">
+            <div class="budget-item">
               <span class="label">Estimated Cost</span>
-              <span class="value tabular">€ {{ selectedMission.estimatedCost | number:'1.2-2' }}</span>
+              <strong class="budget-amount tabular">€ {{ selectedMission.estimatedCost | number:'1.2-2' }}</strong>
             </div>
             @if (selectedMission.refundAmount != null) {
-            <div class="cost-pair__col">
-              <span class="label">Refunded Amount</span>
-              <span class="value tabular">€ {{ selectedMission.refundAmount | number:'1.2-2' }}</span>
+            <div class="budget-item">
+              <span class="label">Refunded</span>
+              <strong class="budget-amount budget-amount--success tabular">€ {{ selectedMission.refundAmount |
+                number:'1.2-2' }}</strong>
             </div>
             }
           </div>
-          @if (selectedMission.status === 'ACCEPTED' && associatedFundName()) {
+        </div>
+
+        @let step = getLifecycleStep(selectedMission);
+        <ol class="mission-stepper" aria-label="Mission progress">
+          <li [class.is-done]="step > 1 || step === -1" [class.is-current]="step === 1">{{ pendingLabel }}</li>
+          @if (step === -1) {
+          <li class="is-rejected">Rejected</li>
+          } @else if (viewMode === 'manager') {
+          <li [class.is-done]="step >= 6" [class.is-current]="step >= 2 && step < 6">Approved</li>
+          <li [class.is-done]="step >= 6">Reimbursed</li>
+          } @else {
+          <li [class.is-done]="step > 2" [class.is-current]="step === 2">Approved</li>
+          <li [class.is-done]="step > 3" [class.is-current]="step === 3">Active</li>
+          <li [class.is-done]="step > 4" [class.is-current]="step === 4">Ready for Refund</li>
+          <li [class.is-done]="step > 5" [class.is-current]="step === 5">Awaiting Refund</li>
+          <li [class.is-done]="step >= 6">Reimbursed</li>
+          }
+        </ol>
+      </div>
+
+      <div class="detail-section">
+        <h2>Details &amp; Documents</h2>
+        <div class="detail-grid">
+          <div class="detail-item">
+            <span class="label">Requester</span>
+            <span class="value">{{ selectedMission.requesterName }} {{ selectedMission.requesterSurname }}@if
+              (selectedMission.requesterId === currentUserId) { (You) }</span>
+          </div>
+          <div class="detail-item">
+            <span class="label">Email</span>
+            <span class="value">{{ selectedMission.requesterEmail }}</span>
+          </div>
+          @if ((selectedMission.status === 'ACCEPTED' || selectedMission.status === 'COMPLETED') && associatedFundName()) {
           <div class="detail-item">
             <span class="label">Associated Fund</span>
             <span class="value">{{ associatedFundName() }}</span>
@@ -219,17 +300,16 @@
           } @else if (documents().length > 0) {
           <div class="documents-list">
             @for (doc of documents(); track doc.id) {
-            <div class="document-row">
+            <button type="button" class="document-row" (click)="viewDocument(doc)" title="Preview PDF">
               <span class="document-row__name">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                  aria-hidden="true">
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                   <polyline points="14 2 14 8 20 8" />
                 </svg>
-                <span>{{ doc.filename }}</span>
+                <strong>{{ doc.filename }}</strong>
               </span>
-              <button type="button" class="btn btn--outline btn--sm" (click)="viewDocument(doc)">View PDF</button>
-            </div>
+            </button>
             }
           </div>
           } @else {
@@ -238,121 +318,112 @@
         </div>
       </div>
 
-      @if (viewMode === 'requester' && (selectedMission.status === 'ACCEPTED' || selectedMission.status ===
-      'COMPLETED')) {
-      <div class="refund-section">
-        @if (selectedMission.status === 'ACCEPTED') {
-        @if (associatedRefund(); as refund) {
-        <div class="refund-card">
-          <div class="refund-card__info">
-            <div class="title-row">
-              <strong>Refund Request</strong>
-              <span class="status status--{{ refund.status.toLowerCase() }}">{{ refund.status }}</span>
+      <div class="detail-section">
+        <h2>Fund Manager Decision@if (viewMode === 'manager' && selectedMission.fundManagerId === currentUserId) { (You) }</h2>
+        @if (canDecide(selectedMission)) {
+        <div class="decision-form">
+          <label for="managerNotes">Notes and reasons (optional):</label>
+          <textarea class="form-control" #managerNotes id="managerNotes" rows="4"
+            placeholder="Add notes or reasons for your decision..." [value]="selectedMission.response || ''"></textarea>
+          <div class="form-group fund-choice">
+            <label for="fundToCharge">Fund to charge (required to approve) *</label>
+            <div class="search-select">
+              <input id="fundToCharge" type="text" class="form-control" [value]="fundQuery()"
+                (input)="onFundQueryInput($any($event.target).value)" (focus)="showFundSuggestions.set(true)"
+                (blur)="showFundSuggestions.set(false)" (keydown)="onFundKeydown($event)"
+                placeholder="Search one of your funds..." autocomplete="off" role="combobox"
+                aria-controls="fundSuggestions" [attr.aria-expanded]="showFundSuggestions()" />
+              @if (showFundSuggestions()) {
+              <ul id="fundSuggestions" class="search-select__list" role="listbox">
+                @for (fund of filteredFunds(); track fund.id; let i = $index) {
+                <li class="search-select__option" role="option" [class.is-active]="i === activeSuggestion()"
+                  [class.is-disabled]="!canCover(fund)" [attr.aria-disabled]="!canCover(fund)"
+                  [attr.aria-selected]="fund.id === selectedFundId()"
+                  (mousedown)="$event.preventDefault(); selectFund(fund)">
+                  <span>{{ fund.name }}</span>
+                  <span class="tabular">€ {{ fund.remainingAmount | number:'1.2-2' }} available{{ canCover(fund) ? '' :
+                    ' — not enough' }}</span>
+                </li>
+                } @empty {
+                <li class="search-select__empty">{{ myFunds().length === 0 ? 'You have no funds yet.' : 'No fund matches
+                  your search.' }}</li>
+                }
+              </ul>
+              }
             </div>
-            <p class="tabular">Total requested: <strong>€ {{ refund.totalRequestedAmount | number:'1.2-2' }}</strong>
-            </p>
+            @if (!hasUsableFunds()) {
+            <p class="form-error">None of your funds has enough remaining amount for this mission. <a
+                routerLink="/fund/add">Create a fund</a> to approve it.</p>
+            }
           </div>
-          <a class="btn btn--outline" [routerLink]="['/refund', refund.id]">Go to Refund &rarr;</a>
-        </div>
-        } @else if (!isMissionStarted(selectedMission)) {
-        <div class="refund-banner info">
-          <div class="refund-banner__text">
-            <strong>Refund Request</strong>
-            <p>You will be able to create a refund request once the mission has started (after {{
-              selectedMission.startsAt | date:'dd/MM/yyyy HH:mm' }}).</p>
+          <div class="action-buttons">
+            <button class="btn btn--danger" type="button"
+              (click)="reject(selectedMission.id, managerNotes.value)">Reject Mission</button>
+            <button class="btn btn--success" type="button" [disabled]="!selectedFundId()"
+              (click)="accept(selectedMission.id, managerNotes.value)">Approve Mission</button>
           </div>
         </div>
         } @else {
-        <div class="refund-banner action">
-          <div class="refund-banner__text">
-            <strong>Refund Request</strong>
-            @if (isMissionEnded(selectedMission)) {
-            <p>The mission has concluded. You can now initiate your reimbursement request.</p>
-            } @else {
-            <p>This mission ends on {{ selectedMission.endsAt | date:'dd/MM/yyyy HH:mm' }}. You can create a draft and
-              upload receipts now; you will be able to submit the refund request once the mission has ended.</p>
-            }
-          </div>
+        <p class="manager-note" [class.manager-note--empty]="!selectedMission.response">
+          {{ selectedMission.response || 'No manager notes recorded.' }}
+        </p>
+        }
+      </div>
+
+      @if (viewMode === 'requester' && (selectedMission.status === 'ACCEPTED' || selectedMission.status ===
+      'COMPLETED')) {
+      <div class="detail-section detail-refund">
+        <h2>Refund</h2>
+        @if (selectedMission.status === 'ACCEPTED') {
+        @if (associatedRefund(); as refund) {
+        <div class="detail-refund__row">
+          @if (refund.status === 'DRAFT') {
+          @if ((refund.items.length || 0) === 0) {
+          <p>No receipts uploaded yet.</p>
+          <a class="btn" [routerLink]="['/refund', refund.id]">Upload Receipts &rarr;</a>
+          } @else {
+          <p class="tabular">
+            <strong>{{ refund.items.length }}</strong> {{ refund.items.length === 1 ? 'receipt' : 'receipts' }} uploaded
+            · Total: <strong>€ {{ refund.totalRequestedAmount | number:'1.2-2' }}</strong>
+          </p>
+          <a class="btn" [routerLink]="['/refund', refund.id]">
+            {{ isMissionEnded(selectedMission) ? 'Review & Submit →' : 'Manage Receipts →' }}
+          </a>
+          }
+          } @else {
+          <p class="tabular">
+            <strong>{{ refund.items.length }}</strong> {{ refund.items.length === 1 ? 'receipt' : 'receipts' }}
+            submitted · Total: <strong>€ {{ refund.totalRequestedAmount | number:'1.2-2' }}</strong>
+          </p>
+          <a class="btn btn--outline" [routerLink]="['/refund', refund.id]">View Refund &rarr;</a>
+          }
+        </div>
+        } @else if (!isMissionStarted(selectedMission)) {
+        <p class="detail-refund__muted">You'll be able to start uploading receipts once the mission begins (after {{
+          selectedMission.startsAt | date:'dd/MM/yyyy HH:mm' }}).</p>
+        } @else {
+        <div class="detail-refund__row">
+          <p>{{ isMissionEnded(selectedMission) ? 'Your mission has ended. Upload your receipts to submit your
+            reimbursement request.' : 'Your mission is underway. You can start uploading receipts now and submit once it
+            ends.' }}</p>
           <button class="btn" type="button" [disabled]="isCreatingRefund()"
             (click)="createAndGoToRefund(selectedMission.id)">
-            {{ isCreatingRefund() ? 'Creating...' : 'Request Refund' }}
+            {{ isCreatingRefund() ? 'Opening...' : (isMissionEnded(selectedMission) ? 'Start Refund Request →' : 'Upload
+            Receipts →') }}
           </button>
         </div>
         }
         } @else if (selectedMission.status === 'COMPLETED') {
-        <div class="refund-card completed">
-          <div class="refund-card__info">
-            <div class="title-row">
-              <strong>Mission Completed &amp; Reimbursed</strong>
-              <span class="badge badge--completed">Completed</span>
-            </div>
-            @if (associatedRefund(); as refund) {
-            <p class="tabular">Total reimbursed: <strong>€ {{ refund.totalReimbursedAmount | number:'1.2-2' }}</strong>
-            </p>
-            }
-          </div>
+        <div class="detail-refund__row">
+          <p class="tabular">Your mission has been reimbursed@if (associatedRefund(); as refund) { (<strong>€ {{
+              refund.totalReimbursedAmount | number:'1.2-2' }}</strong>) }.</p>
           @if (associatedRefund(); as refund) {
-          <a class="btn btn--outline" [routerLink]="['/refund', refund.id]">View Refund &rarr;</a>
+          <a class="btn btn--outline" [routerLink]="['/refund', refund.id]">View Refund Summary &rarr;</a>
           }
         </div>
         }
       </div>
       }
-
-      <hr class="divider">
-
-      <div class="decision-form">
-        <div class="form-header">
-          <h3>Manager Decision</h3>
-          <p>Notes, recommendations, or reasons regarding this mission.</p>
-        </div>
-
-        <label for="managerNotes">Notes and reasons:</label>
-        <textarea class="form-control" #managerNotes id="managerNotes" rows="4" placeholder="No notes provided."
-          [value]="selectedMission.response || ''"
-          [readonly]="!canManageDecisions || selectedMission.status !== 'PENDING'"></textarea>
-
-        @if (canDecide(selectedMission)) {
-        <div class="form-group fund-choice">
-          <label for="fundToCharge">Fund to charge (required to approve) *</label>
-          <div class="search-select">
-            <input id="fundToCharge" type="text" class="form-control" [value]="fundQuery()"
-              (input)="onFundQueryInput($any($event.target).value)" (focus)="showFundSuggestions.set(true)"
-              (blur)="showFundSuggestions.set(false)" (keydown)="onFundKeydown($event)"
-              placeholder="Search one of your funds..." autocomplete="off" role="combobox"
-              aria-controls="fundSuggestions" [attr.aria-expanded]="showFundSuggestions()" />
-            @if (showFundSuggestions()) {
-            <ul id="fundSuggestions" class="search-select__list" role="listbox">
-              @for (fund of filteredFunds(); track fund.id; let i = $index) {
-              <li class="search-select__option" role="option" [class.is-active]="i === activeSuggestion()"
-                [class.is-disabled]="!canCover(fund)" [attr.aria-disabled]="!canCover(fund)"
-                [attr.aria-selected]="fund.id === selectedFundId()"
-                (mousedown)="$event.preventDefault(); selectFund(fund)">
-                <span>{{ fund.name }}</span>
-                <span class="tabular">€ {{ fund.remainingAmount | number:'1.2-2' }} available{{ canCover(fund) ? '' : '
-                  — not enough' }}</span>
-              </li>
-              } @empty {
-              <li class="search-select__empty">{{ myFunds().length === 0 ? 'You have no funds yet.' : 'No fund matches
-                your search.' }}</li>
-              }
-            </ul>
-            }
-          </div>
-          @if (!hasUsableFunds()) {
-          <p class="form-error">None of your funds has enough remaining amount for this mission. <a
-              routerLink="/fund/add">Create a fund</a> to approve it.</p>
-          }
-        </div>
-
-        <div class="action-buttons">
-          <button class="btn btn--danger" type="button" (click)="reject(selectedMission.id, managerNotes.value)">Reject
-            Mission</button>
-          <button class="btn btn--success" type="button" [disabled]="!selectedFundId()"
-            (click)="accept(selectedMission.id, managerNotes.value)">Approve Mission</button>
-        </div>
-        }
-      </div>
     </section>
   </div>
   }

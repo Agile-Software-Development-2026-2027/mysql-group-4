@@ -24,12 +24,13 @@ export class MissionReview implements OnInit {
   searchQuery = signal('');
   dateFilterMode = signal<'day' | 'month' | 'year'>('day');
   filterDate = signal('');
-  readonly pageSize = 6;
+  readonly pageSize = 5;
   currentPage = signal(1);
   selectedMission: MissionDTO | null = null;
 
   pendingMissions: MissionDTO[] = [];
   approvedMissions: MissionDTO[] = [];
+  activeMissions: MissionDTO[] = [];
   readyForRefundMissions: MissionDTO[] = [];
   refundReviewMissions: MissionDTO[] = [];
   completedMissions: MissionDTO[] = [];
@@ -71,9 +72,13 @@ export class MissionReview implements OnInit {
     return this.viewMode === 'manager';
   }
 
+  get currentUserId(): string | undefined {
+    return this.authService.getUser()?.id;
+  }
+
   get totalMissionsCount(): number {
     return this.pendingMissions.length + this.approvedMissions.length +
-      (this.viewMode === 'requester' ? this.readyForRefundMissions.length + this.refundReviewMissions.length : 0) +
+      (this.viewMode === 'requester' ? this.activeMissions.length + this.readyForRefundMissions.length + this.refundReviewMissions.length : 0) +
       this.completedMissions.length + this.rejectedMissions.length;
   }
 
@@ -86,6 +91,7 @@ export class MissionReview implements OnInit {
       { key: 'pending', label: this.pendingLabel, items: this.pendingMissions },
       { key: 'approved', label: 'Approved', items: this.approvedMissions },
       ...(this.viewMode === 'requester' ? [
+        { key: 'active', label: 'Active', items: this.activeMissions },
         { key: 'to-reimburse', label: 'Ready for Refund', items: this.readyForRefundMissions },
         { key: 'refund-review', label: 'Awaiting Refund', items: this.refundReviewMissions },
       ] : []),
@@ -120,6 +126,7 @@ export class MissionReview implements OnInit {
   getStatusMeta(mission: MissionDTO): { key: string; label: string } {
     if (this.refundReviewMissions.some((m) => m.id === mission.id)) return { key: 'refund-review', label: 'Awaiting Refund' };
     if (this.readyForRefundMissions.some((m) => m.id === mission.id)) return { key: 'to-reimburse', label: 'Ready for Refund' };
+    if (this.activeMissions.some((m) => m.id === mission.id)) return { key: 'active', label: 'Active' };
     switch (mission.status) {
       case 'PENDING': return { key: 'pending', label: this.pendingLabel };
       case 'ACCEPTED': return { key: 'approved', label: 'Approved' };
@@ -127,6 +134,25 @@ export class MissionReview implements OnInit {
       case 'REJECTED': return { key: 'rejected', label: 'Rejected' };
       default: return { key: 'pending', label: mission.status };
     }
+  }
+
+  getMissionDuration(mission: MissionDTO): string {
+    const s = new Date(mission.startsAt);
+    const e = new Date(mission.endsAt);
+    const startDay = new Date(s.getFullYear(), s.getMonth(), s.getDate());
+    const endDay = new Date(e.getFullYear(), e.getMonth(), e.getDate());
+    const days = Math.max(1, Math.round((endDay.getTime() - startDay.getTime()) / 86_400_000) + 1);
+    return days === 1 ? '1 day' : `${days} days`;
+  }
+
+  getLifecycleStep(mission: MissionDTO): number {
+    if (mission.status === 'REJECTED') return -1;
+    if (mission.status === 'COMPLETED') return 6;
+    if (mission.status === 'PENDING') return 1;
+    if (this.associatedRefund()?.status === RefundStatus.SUBMITTED || this.refundReviewMissions.some((m) => m.id === mission.id)) return 5;
+    if (this.isMissionEnded(mission)) return 4;
+    if (this.isMissionStarted(mission)) return 3;
+    return 2;
   }
 
   constructor(
@@ -178,6 +204,7 @@ export class MissionReview implements OnInit {
     this.isLoadingMissions.set(true);
     this.pendingMissions = [];
     this.approvedMissions = [];
+    this.activeMissions = [];
     this.readyForRefundMissions = [];
     this.refundReviewMissions = [];
     this.completedMissions = [];
@@ -216,8 +243,10 @@ export class MissionReview implements OnInit {
   // Le missioni terminate con un rimborso già inviato passano in "Refund Review" finché non viene approvato.
   private splitByRefundStatus(missions: MissionDTO[]) {
     const ended = missions.filter((mission) => this.isMissionEnded(mission));
+    const notEnded = missions.filter((mission) => !this.isMissionEnded(mission));
+    this.approvedMissions = notEnded.filter((m) => !this.isMissionStarted(m));
+    this.activeMissions = notEnded.filter((m) => this.isMissionStarted(m));
     if (ended.length === 0) {
-      this.approvedMissions = missions;
       this.readyForRefundMissions = [];
       this.refundReviewMissions = [];
       this.isLoadingMissions.set(false);
@@ -235,7 +264,6 @@ export class MissionReview implements OnInit {
           .filter((refund) => refund?.status === RefundStatus.SUBMITTED)
           .map((refund) => refund!.missionId)
       );
-      this.approvedMissions = missions.filter((m) => !this.isMissionEnded(m));
       this.readyForRefundMissions = ended.filter((m) => !inReview.has(m.id));
       this.refundReviewMissions = ended.filter((m) => inReview.has(m.id));
       this.isLoadingMissions.set(false);
