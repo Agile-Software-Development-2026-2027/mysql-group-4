@@ -100,8 +100,9 @@ export class MissionReview implements OnInit {
     ];
     const query = this.searchQuery().trim().toLowerCase();
     const dateVal = this.filterDate().trim();
+    const selected = this.selectedSections();
     return groups
-      .filter((g) => this.activeSection === 'all' || this.activeSection === g.key)
+      .filter((g) => selected.size === 0 || selected.has(g.key))
       .flatMap((g) => g.items.map((mission) => ({ mission, statusKey: g.key, statusLabel: g.label })))
       .filter(({ mission }) => {
         if (query && !`${mission.subject} ${mission.destination} ${mission.requesterName} ${mission.requesterSurname}`.toLowerCase().includes(query)) return false;
@@ -117,7 +118,19 @@ export class MissionReview implements OnInit {
     return this.visibleMissions.slice(start, start + this.pageSize);
   }
 
-  selectTab(tab: string): void { this.activeSection = tab; this.currentPage.set(1); }
+  selectedSections = signal<Set<string>>(new Set());
+  isAllSelected(): boolean { return this.selectedSections().size === 0; }
+  isSectionSelected(key: string): boolean { return this.selectedSections().has(key); }
+  selectAllSections(): void { this.selectedSections.set(new Set()); this.activeSection = 'all'; this.currentPage.set(1); }
+  toggleSection(key: string): void {
+    const next = new Set(this.selectedSections());
+    if (next.has(key)) next.delete(key); else next.add(key);
+    this.selectedSections.set(next);
+    this.currentPage.set(1);
+  }
+  selectTab(tab: string): void { if (tab === 'all') this.selectAllSections(); else this.toggleSection(tab); }
+  get hasActiveFilters(): boolean { return !this.isAllSelected() || !!this.searchQuery().trim() || !!this.filterDate().trim(); }
+  resetFilters(): void { this.selectedSections.set(new Set()); this.activeSection = 'all'; this.searchQuery.set(''); this.filterDate.set(''); this.currentPage.set(1); }
   onSearchInput(value: string): void { this.searchQuery.set(value); this.currentPage.set(1); }
   onDateFilterModeChange(mode: 'day' | 'month' | 'year'): void { this.dateFilterMode.set(mode); this.filterDate.set(''); this.currentPage.set(1); }
   onDateFilterChange(value: string): void { this.filterDate.set(value); this.currentPage.set(1); }
@@ -269,10 +282,6 @@ export class MissionReview implements OnInit {
       this.isLoadingMissions.set(false);
       this.cdr.detectChanges();
     });
-  }
-
-  toggleSection(section: string) {
-    this.activeSection = this.activeSection === section ? '' : section;
   }
 
   isMissionStarted(mission: MissionDTO | null): boolean {

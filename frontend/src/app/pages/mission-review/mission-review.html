@@ -52,55 +52,55 @@
   <div class="pipeline-section">
     <span class="filter-field__label">Filter by mission stage</span>
       <nav class="mission-pipeline" aria-label="Filter by mission stage">
-        <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'all'"
-          (click)="selectTab('all')">
-          <span class="pipeline-step__count">{{ totalMissionsCount }}</span>
+        <button type="button" class="pipeline-step" [class.is-active]="isAllSelected()"
+          [attr.aria-pressed]="isAllSelected()" (click)="selectAllSections()">
           <span class="pipeline-step__label">All</span>
+          <span class="pipeline-step__count">{{ totalMissionsCount }}</span>
         </button>
       <span class="pipeline-divider" aria-hidden="true"></span>
-      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'pending'"
-        (click)="selectTab(activeSection === 'pending' ? 'all' : 'pending')">
-        <span class="pipeline-step__count">{{ pendingMissions.length }}</span>
+      <button type="button" class="pipeline-step" [class.is-active]="isSectionSelected('pending')"
+        [attr.aria-pressed]="isSectionSelected('pending')" (click)="toggleSection('pending')">
         <span class="pipeline-step__label">{{ pendingLabel }}</span>
+        <span class="pipeline-step__count">{{ pendingMissions.length }}</span>
       </button>
       <span class="pipeline-arrow" aria-hidden="true">›</span>
-      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'approved'"
-        (click)="selectTab(activeSection === 'approved' ? 'all' : 'approved')">
-        <span class="pipeline-step__count">{{ approvedMissions.length }}</span>
+      <button type="button" class="pipeline-step" [class.is-active]="isSectionSelected('approved')"
+        [attr.aria-pressed]="isSectionSelected('approved')" (click)="toggleSection('approved')">
         <span class="pipeline-step__label">Approved</span>
+        <span class="pipeline-step__count">{{ approvedMissions.length }}</span>
       </button>
       @if (viewMode === 'requester') {
       <span class="pipeline-arrow" aria-hidden="true">›</span>
-      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'active'"
-        (click)="selectTab(activeSection === 'active' ? 'all' : 'active')">
-        <span class="pipeline-step__count">{{ activeMissions.length }}</span>
+      <button type="button" class="pipeline-step" [class.is-active]="isSectionSelected('active')"
+        [attr.aria-pressed]="isSectionSelected('active')" (click)="toggleSection('active')">
         <span class="pipeline-step__label">Active</span>
+        <span class="pipeline-step__count">{{ activeMissions.length }}</span>
       </button>
       <span class="pipeline-arrow" aria-hidden="true">›</span>
-      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'to-reimburse'"
-        (click)="selectTab(activeSection === 'to-reimburse' ? 'all' : 'to-reimburse')">
-        <span class="pipeline-step__count">{{ readyForRefundMissions.length }}</span>
+      <button type="button" class="pipeline-step" [class.is-active]="isSectionSelected('to-reimburse')"
+        [attr.aria-pressed]="isSectionSelected('to-reimburse')" (click)="toggleSection('to-reimburse')">
         <span class="pipeline-step__label">Ready for Refund</span>
+        <span class="pipeline-step__count">{{ readyForRefundMissions.length }}</span>
       </button>
       <span class="pipeline-arrow" aria-hidden="true">›</span>
-      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'refund-review'"
-        (click)="selectTab(activeSection === 'refund-review' ? 'all' : 'refund-review')">
-        <span class="pipeline-step__count">{{ refundReviewMissions.length }}</span>
+      <button type="button" class="pipeline-step" [class.is-active]="isSectionSelected('refund-review')"
+        [attr.aria-pressed]="isSectionSelected('refund-review')" (click)="toggleSection('refund-review')">
         <span class="pipeline-step__label">Awaiting Refund</span>
+        <span class="pipeline-step__count">{{ refundReviewMissions.length }}</span>
       </button>
       }
       <span class="pipeline-arrow" aria-hidden="true">›</span>
-      <button type="button" class="pipeline-step" [class.is-active]="activeSection === 'completed'"
-        (click)="selectTab(activeSection === 'completed' ? 'all' : 'completed')">
-        <span class="pipeline-step__count">{{ completedMissions.length }}</span>
+      <button type="button" class="pipeline-step" [class.is-active]="isSectionSelected('completed')"
+        [attr.aria-pressed]="isSectionSelected('completed')" (click)="toggleSection('completed')">
         <span class="pipeline-step__label">Reimbursed</span>
+        <span class="pipeline-step__count">{{ completedMissions.length }}</span>
       </button>
       <span class="pipeline-divider" aria-hidden="true"></span>
       <button type="button" class="pipeline-step pipeline-step--rejected"
-        [class.is-active]="activeSection === 'rejected'"
-        (click)="selectTab(activeSection === 'rejected' ? 'all' : 'rejected')">
-        <span class="pipeline-step__count">{{ rejectedMissions.length }}</span>
+        [class.is-active]="isSectionSelected('rejected')"
+        [attr.aria-pressed]="isSectionSelected('rejected')" (click)="toggleSection('rejected')">
         <span class="pipeline-step__label">Rejected</span>
+        <span class="pipeline-step__count">{{ rejectedMissions.length }}</span>
       </button>
     </nav>
   </div>
@@ -124,7 +124,7 @@
     <button type="button" class="card mission-row" (click)="openDetail(item.mission)">
       <div class="mission-row__head">
         <h3>{{ item.mission.subject }}</h3>
-        @if (activeSection === 'all') {
+        @if (isAllSelected() || selectedSections().size > 1) {
         <span class="badge badge--{{ item.statusKey }}">{{ item.statusLabel }}</span>
         }
       </div>
@@ -172,8 +172,15 @@
     </button>
     } @empty {
     <div class="card empty-state">
-      <p>{{ searchQuery() || filterDate() ? 'No missions match your filters.' : 'No missions in this category yet.' }}
-      </p>
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+      </svg>
+      <h3>{{ hasActiveFilters ? 'No missions match the active filters' : 'No missions yet' }}</h3>
+      <p>{{ hasActiveFilters ? 'Try adjusting or clearing your filters to see more missions.' : 'There are no mission requests to display.' }}</p>
+      @if (hasActiveFilters) {
+      <button type="button" class="btn btn--outline" (click)="resetFilters()">Reset filters</button>
+      }
     </div>
     }
     }
