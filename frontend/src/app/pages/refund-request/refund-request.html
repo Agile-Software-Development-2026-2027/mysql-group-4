@@ -166,14 +166,31 @@
               }
             </ng-template>
 
+            @if (isDraft()) {
+              <button class="btn action-btn add-receipt-top" type="button" (click)="openAddModal('single')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+                </svg>
+                <span>Add Receipt</span>
+              </button>
+            }
+
             <div class="filter-section">
               <span class="filter-label">Filter by category &amp; sort</span>
-              <div class="filter-bar" role="group" aria-label="Filter and sort receipts">
-                <button type="button" class="filter-pill" [class.is-active]="isAllCategoriesSelected()"
-                        [attr.aria-pressed]="isAllCategoriesSelected()" (click)="selectAllCategories()">
-                  <span>All</span>
-                  <span class="filter-pill__count">{{ items().length }}</span>
-                </button>
+              <div class="filter-bar" [class.is-collapsed]="!filtersExpanded()" role="group" aria-label="Filter and sort receipts">
+                <div class="filter-head">
+                  <button type="button" class="filter-pill" [class.is-active]="isAllCategoriesSelected()"
+                          [attr.aria-pressed]="isAllCategoriesSelected()" (click)="selectAllCategories()">
+                    <span>All</span>
+                    <span class="filter-pill__count">{{ items().length }}</span>
+                  </button>
+                  <button type="button" class="filter-pill filter-toggle" [attr.aria-expanded]="filtersExpanded()"
+                          [attr.aria-label]="filtersExpanded() ? 'Hide filters' : 'Show filters'"
+                          (click)="filtersExpanded.set(!filtersExpanded())">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                  </button>
+                </div>
                 <span class="filter-divider" aria-hidden="true"></span>
                 @for (cat of categories; track cat) {
                   <button type="button" class="filter-pill" [class.is-active]="isCategorySelected(cat)"
@@ -248,7 +265,7 @@
                       </td>
                       <td data-label="Amount" class="amount-cell">€ {{ item.requestedAmount | number:'1.2-2' }}</td>
                       @if (isDraft()) {
-                        <td class="actions-cell">
+                        <td class="actions-cell" data-label="Actions">
                           <button type="button" class="row-action-btn" aria-label="Edit receipt" title="Edit receipt"
                                   (click)="$event.stopPropagation(); openItemModal(item)">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -292,7 +309,7 @@
           }
           @if (isDraft()) {
             <div class="receipts-footer">
-              <button class="btn btn--outline action-btn" type="button" (click)="openAddModal('single')" title="Add Receipt">
+              <button class="btn btn--outline action-btn add-receipt-bottom" type="button" (click)="openAddModal('single')" title="Add Receipt">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                   <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
                 </svg>
@@ -348,13 +365,8 @@
             } @else if (receiptError()) {
               <div class="pane-status pane-status--error">Unable to load the receipt file from storage.</div>
             } @else if (receiptPreview(); as preview) {
-              @if (preview.isPdf) {
-                <iframe [src]="preview.url" class="pdf-iframe" title="Receipt PDF preview"></iframe>
-              } @else {
-                <div class="preview-image-wrapper">
-                  <img [src]="preview.url" [alt]="preview.filename" class="image-preview" />
-                </div>
-              }
+              <app-receipt-viewer class="file-viewer" [src]="preview.fileURL" [kind]="preview.isPdf ? 'pdf' : 'image'"
+                                  [alt]="preview.filename" />
             } @else {
               <div class="pane-status pane-status--empty">
                 <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
@@ -398,9 +410,9 @@
                 <label for="editConversionDate">Receipt Issued Date *</label>
                 <input id="editConversionDate" class="form-control" type="date" [value]="editConversionDate()"
                        [max]="editMaxConversionDate()" [disabled]="!isDraft()"
-                       [class.is-invalid]="!isEditConversionDateValid()"
+                       [class.is-invalid]="!isEditDateOkForSave()"
                        (input)="onEditConversionDateChange($any($event.target).value)" />
-                @if (!isEditConversionDateValid()) {
+                @if (!isEditDateOkForSave()) {
                   <span class="form-error">Enter a valid date up to {{ editMaxConversionDate() }}.</span>
                 }
               </div>
@@ -527,7 +539,7 @@
                   [disabled]="isSaving()">{{ isDraft() ? 'Cancel' : 'Close' }}</button>
           @if (isDraft()) {
             <button class="btn" type="button" (click)="saveItemChanges()"
-                    [disabled]="editForm.invalid || isSaving() || !isEditConversionDateValid() || isEditConverting() || isEditEuroAmountOverLimit() || (editForeignCurrency() !== 'EUR' && editEuroEquivalent() == null)">
+                    [disabled]="editForm.invalid || isSaving() || !isEditDateOkForSave() || isEditConverting() || isEditEuroAmountOverLimit() || (editForeignCurrency() !== 'EUR' && editEuroEquivalent() == null)">
               {{ isSaving() ? 'Saving...' : 'Save Changes' }}
             </button>
           }
@@ -630,7 +642,7 @@
               <td data-label="Amount">
                 <div class="sk sk-amount"></div>
               </td>
-              <td class="actions-cell">
+              <td class="actions-cell" data-label="Actions">
                 <div class="sk-actions">
                   <div class="sk sk-btn"></div>
                   <div class="sk sk-btn"></div>

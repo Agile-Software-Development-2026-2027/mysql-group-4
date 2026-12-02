@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal, OnDestroy } from '@angular/core';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { ReceiptViewer } from '../../components/receipt-viewer/receipt-viewer';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin, Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
@@ -31,7 +31,7 @@ function toLocalIsoDate(date: Date): string {
 @Component({
   selector: 'app-new-mission',
   standalone: true,
-  imports: [DecimalPipe, ReactiveFormsModule, RouterLink, Topbar],
+  imports: [DecimalPipe, NgTemplateOutlet, ReactiveFormsModule, ReceiptViewer, RouterLink, Topbar],
   templateUrl: './new-mission.html',
   styleUrl: './new-mission.scss',
 })
@@ -43,7 +43,6 @@ export class NewMissionComponent implements OnDestroy {
   private locationService = inject(LocationService);
   private authService = inject(AuthService);
   private fundService = inject(FundService);
-  private sanitizer = inject(DomSanitizer);
 
   siteName = 'MYSOL';
   isSubmitted = signal(false);
@@ -84,6 +83,12 @@ export class NewMissionComponent implements OnDestroy {
   });
 
   showMapPanel = signal(false);
+  private readonly compactLayoutQuery = window.matchMedia('(max-width: 1100px)');
+  readonly isCompactLayout = signal(this.compactLayoutQuery.matches);
+  private readonly onCompactLayoutChange = (event: MediaQueryListEvent): void => {
+    this.isCompactLayout.set(event.matches);
+    if (this.showMapPanel()) setTimeout(() => this.initMapIfNeeded(), 100);
+  };
   readonly firstAvailableDate = toLocalIsoDate(new Date(new Date().setDate(new Date().getDate() + 1)));
   pastStartError = signal<string | null>(null);
   periodError = signal<string | null>(null);
@@ -101,7 +106,7 @@ export class NewMissionComponent implements OnDestroy {
   selectedFiles: File[] = [];
   readonly filesPageSize = 3;
   filesPage = signal(1);
-  previewFile = signal<{ name: string; url: SafeResourceUrl; rawUrl: string } | null>(null);
+  previewFile = signal<{ name: string; rawUrl: string } | null>(null);
 
   missionForm: FormGroup = this.fb.group(
     {
@@ -122,6 +127,7 @@ export class NewMissionComponent implements OnDestroy {
 
   constructor() {
     this.setFundSource('self');
+    this.compactLayoutQuery.addEventListener('change', this.onCompactLayoutChange);
 
     this.dateSub = this.missionForm.valueChanges.subscribe(() => this.refreshDateErrors());
     // Se il costo sale oltre il residuo del fondo scelto, la scelta non è più valida.
@@ -153,6 +159,7 @@ export class NewMissionComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.compactLayoutQuery.removeEventListener('change', this.onCompactLayoutChange);
     this.searchSub?.unsubscribe();
     this.dateSub?.unsubscribe();
     this.costSub?.unsubscribe();
@@ -342,10 +349,11 @@ export class NewMissionComponent implements OnDestroy {
     const lon = parseFloat(location.lon);
     this.lastSelectedLocation = { lat, lon, label: location.display_name };
 
-    this.openMapPanel();
+    this.closeMapPanel();
   }
 
   openMapPanel(): void {
+    if (this.showMapPanel()) return;
     this.showMapPanel.set(true);
     setTimeout(() => this.initMapIfNeeded(), 100);
   }
@@ -427,7 +435,6 @@ export class NewMissionComponent implements OnDestroy {
     const rawUrl = URL.createObjectURL(file);
     this.previewFile.set({
       name: file.name,
-      url: this.sanitizer.bypassSecurityTrustResourceUrl(rawUrl),
       rawUrl,
     });
   }

@@ -11,16 +11,16 @@ import {
   signal,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 
 import { RefundItemDTO } from '../../../../core/models';
 import { RefundService } from '../../../../services/refund.service';
 import { ToastService } from '../../../../services/toast.service';
+import { ReceiptViewer } from '../../../../components/receipt-viewer/receipt-viewer';
 
 @Component({
   selector: 'app-quick-upload-receipt-modal',
   standalone: true,
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, ReceiptViewer],
   templateUrl: './quick-upload-receipt-modal.html',
   styleUrl: './quick-upload-receipt-modal.scss',
 })
@@ -34,20 +34,18 @@ export class QuickUploadReceiptModal implements AfterViewInit, OnDestroy {
 
   private refundService = inject(RefundService);
   private toastService = inject(ToastService);
-  private sanitizer = inject(DomSanitizer);
 
   private static readonly MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
   private static readonly ALLOWED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png', '.webp'];
 
   selectedFile = signal<File | null>(null);
   previewUrl = signal<string | null>(null);
-  safePdfUrl = signal<SafeResourceUrl | null>(null);
+  pdfFileUrl = signal<string | null>(null);
   isPdf = signal(false);
   isDragging = signal(false);
   isProcessing = signal(false);
   errorMessage = signal<string | null>(null);
 
-  private rawPdfUrl: string | null = null;
   private pressedOutside = false;
   private removeFallbackListeners: (() => void) | null = null;
 
@@ -186,8 +184,7 @@ export class QuickUploadReceiptModal implements AfterViewInit, OnDestroy {
 
     const localUrl = URL.createObjectURL(file);
     if (isPdfFile) {
-      this.rawPdfUrl = localUrl;
-      this.safePdfUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(localUrl));
+      this.pdfFileUrl.set(localUrl);
     } else {
       this.previewUrl.set(localUrl);
     }
@@ -242,12 +239,12 @@ export class QuickUploadReceiptModal implements AfterViewInit, OnDestroy {
     if (imgUrl) {
       URL.revokeObjectURL(imgUrl);
     }
-    if (this.rawPdfUrl) {
-      URL.revokeObjectURL(this.rawPdfUrl);
-      this.rawPdfUrl = null;
+    const pdfUrl = this.pdfFileUrl();
+    if (pdfUrl) {
+      URL.revokeObjectURL(pdfUrl);
     }
     this.previewUrl.set(null);
-    this.safePdfUrl.set(null);
+    this.pdfFileUrl.set(null);
     this.isPdf.set(false);
   }
 }

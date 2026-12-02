@@ -143,7 +143,7 @@
                 (keydown.enter)="toggle(item.id)"
               >
                 @if (isEditable()) {
-                  <td class="checkbox-col" (click)="$event.stopPropagation()">
+                  <td class="checkbox-col" data-label="Full refund" (click)="$event.stopPropagation()">
                     <input
                       type="checkbox"
                       [checked]="isItemFullRefund(item.id)"
@@ -154,21 +154,21 @@
                     />
                   </td>
                 }
-                <td>
+                <td data-label="Category">
                   <span class="cat-badge">
                     <ng-container *ngTemplateOutlet="categoryIcon; context: { $implicit: item.category }"></ng-container>
                     {{ humanize(item.category) }}
                   </span>
                 </td>
-                <td class="desc-cell">{{ item.description }}</td>
-                <td class="date-cell">
+                <td class="desc-cell" data-label="Description">{{ item.description }}</td>
+                <td class="date-cell" data-label="Date">
                   {{ item.startsAt | date:(item.category === 'TRANSPORT' ? 'dd/MM/yyyy HH:mm' : 'dd/MM/yyyy') }}
                   @if (item.endsAt) {
                     <span class="date-cell__end">→ {{ item.endsAt | date:(item.category === 'TRANSPORT' ? 'dd/MM/yyyy HH:mm' : 'dd/MM/yyyy') }}</span>
                   }
                 </td>
-                <td class="num">{{ item.requestedAmount | number:'1.2-2' }} {{ item.currency }}</td>
-                <td class="num refundable"
+                <td class="num" data-label="Requested">{{ item.requestedAmount | number:'1.2-2' }} {{ item.currency }}</td>
+                <td class="num refundable" data-label="Refundable"
                     [class.is-full]="isItemFullRefund(item.id)"
                     [class.is-zero]="!(refundableAmounts()[item.id])">
                   {{ (refundableAmounts()[item.id] ?? 0) | number:'1.2-2' }} {{ item.currency }}
@@ -316,7 +316,7 @@
       </div>
     </div>
     @if (receipt.isPdf) {
-      <iframe [src]="receipt.url" title="Receipt"></iframe>
+      <app-receipt-viewer [src]="receipt.fileURL" kind="pdf" />
     } @else {
       <img
         [src]="receipt.url"

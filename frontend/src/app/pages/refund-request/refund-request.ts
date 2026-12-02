@@ -11,7 +11,6 @@ import {
   Validators,
 } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 
 import { Topbar } from '../../components/topbar/topbar';
 import { AddRefundItemModal } from './components/add-refund-item-modal/add-refund-item-modal';
@@ -21,11 +20,12 @@ import { AVAILABLE_CURRENCIES, ExpenseCategory, ExpenseSubtype, MAX_EXPENSE_AMOU
 import { RefundService } from '../../services/refund.service';
 import { ToastService } from '../../services/toast.service';
 import { CurrencyConverter } from './currency-converter';
+import { ReceiptViewer } from '../../components/receipt-viewer/receipt-viewer';
 
 @Component({
   selector: 'app-refund-request',
   standalone: true,
-  imports: [CommonModule, DatePipe, DecimalPipe, ReactiveFormsModule, RouterLink, Topbar, AddRefundItemModal, AddMultipleReceiptsModel],
+  imports: [CommonModule, DatePipe, DecimalPipe, ReactiveFormsModule, RouterLink, Topbar, AddRefundItemModal, AddMultipleReceiptsModel, ReceiptViewer],
   templateUrl: './refund-request.html',
   styleUrl: './refund-request.scss',
 })
@@ -37,7 +37,6 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
   private fb = inject(FormBuilder);
   private refundService = inject(RefundService);
   private toastService = inject(ToastService);
-  private sanitizer = inject(DomSanitizer);
 
   readonly ExpenseCategory = ExpenseCategory;
   readonly subtypeMap: Record<ExpenseCategory, { value: ExpenseSubtype; label: string }[]> = {
@@ -67,13 +66,14 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
   readonly isLoading = signal(true);
   readonly loadError = signal(false);
   readonly isAddModalOpen = signal(false);
+  readonly filtersExpanded = signal(false);
   readonly isBatchModalOpen = signal(false);
 
   readonly selectedItem = signal<RefundItemDTO | null>(null);
   readonly isReceiptLoading = signal(false);
   readonly isSaving = signal(false);
   readonly receiptError = signal(false);
-  readonly receiptPreview = signal<{ url: SafeResourceUrl; fileURL: string; isPdf: boolean; filename: string } | null>(null);
+  readonly receiptPreview = signal<{ fileURL: string; isPdf: boolean; filename: string } | null>(null);
   readonly replacementFile = signal<File | null>(null);
   readonly isSubmitting = signal(false);
   readonly confirmSubmitOpen = signal(false);
@@ -277,8 +277,17 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     return !isNaN(parsed.getTime()) && this.toDateString(parsed) === dateStr && dateStr <= this.editMaxConversionDate();
   }
 
-  onEditCurrencyChange(value: string): void { this.editForeignCurrency.set(value || 'EUR'); this.scheduleEditConvert(0); }
-  onEditAmountChange(): void { this.scheduleEditConvert(350); }
+  isEditDateOkForSave(): boolean { return this.editForeignCurrency() === 'EUR' || this.isEditConversionDateValid(); }
+
+  onEditCurrencyChange(value: string): void {
+    this.editConverter.lockedNote.set(null);
+    this.editForeignCurrency.set(value || 'EUR');
+    this.scheduleEditConvert(0);
+  }
+  onEditAmountChange(): void {
+    this.editConverter.lockedNote.set(null);
+    this.scheduleEditConvert(350);
+  }
   onEditConversionDateChange(value: string): void {
     this.editConversionDate.set(value);
     this.editConverter.deferCheck(() => this.scheduleEditConvert(0));
@@ -337,7 +346,6 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
       next: (blob) => {
         const fileURL = URL.createObjectURL(blob);
         this.receiptPreview.set({
-          url: this.sanitizer.bypassSecurityTrustResourceUrl(fileURL),
           fileURL,
           isPdf: blob.type === 'application/pdf',
           filename: item.receiptOriginalFilename,
@@ -391,7 +399,6 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     this.receiptError.set(false);
     const fileURL = URL.createObjectURL(file);
     this.receiptPreview.set({
-      url: this.sanitizer.bypassSecurityTrustResourceUrl(fileURL),
       fileURL,
       isPdf: file.type === 'application/pdf',
       filename: file.name,
@@ -442,7 +449,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     const refundId = this.refundId();
     if (
       !current || !refundId || this.editForm.invalid || this.isSaving() || !this.isDraft() ||
-      !this.isEditConversionDateValid() || this.isEditEuroAmountOverLimit() ||
+      !this.isEditDateOkForSave() || this.isEditEuroAmountOverLimit() ||
       (this.editForeignCurrency() !== 'EUR' && (this.isEditConverting() || this.editEuroEquivalent() == null))
     ) {
       this.editForm.markAllAsTouched();
@@ -460,7 +467,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
       itineraryTo: cat === ExpenseCategory.TRANSPORT ? v.itineraryTo?.trim() || null : null,
       startsAt: startsAt ?? undefined,
       endsAt,
-      requestedAmount: Number(this.editEuroEquivalent() ?? v.requestedAmount),
+      requestedAmount: this.editForeignCurrency() === 'EUR' ? Number(v.requestedAmount) : Number(this.editEuroEquivalent()),
       currency: 'EUR',
       isTraceable: Boolean(v.isTraceable),
       description: this.editConverter.appendNote(String(v.description)),

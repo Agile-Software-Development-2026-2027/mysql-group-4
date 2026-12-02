@@ -3,7 +3,7 @@
 <main class="container page-container">
   <div class="mission-layout" [class.has-map]="showMapPanel()">
 
-    @if (showMapPanel()) {
+    <ng-template #mapPanel>
     <aside class="card map-sidebar">
       <div class="map-sidebar__header">
         <div class="map-sidebar__title">
@@ -28,6 +28,10 @@
         <div id="map-container" class="map-container"></div>
       </div>
     </aside>
+    </ng-template>
+
+    @if (showMapPanel() && !isCompactLayout()) {
+    <ng-container *ngTemplateOutlet="mapPanel"></ng-container>
     }
 
     <div class="card mission-card">
@@ -112,6 +116,10 @@
           <div class="form-error">Destination is required.</div>
           }
         </div>
+
+        @if (showMapPanel() && isCompactLayout()) {
+        <ng-container *ngTemplateOutlet="mapPanel"></ng-container>
+        }
 
         <div class="schedule-row">
           <div class="form-group date-col">
@@ -537,7 +545,7 @@
           </svg>
         </button>
       </div>
-      <iframe [src]="pdf.url" [title]="pdf.name" class="preview-modal__frame"></iframe>
+      <app-receipt-viewer class="preview-modal__frame" [src]="pdf.rawUrl" kind="pdf" />
     </div>
   </div>
   }

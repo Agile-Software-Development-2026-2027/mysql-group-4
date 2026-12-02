@@ -270,7 +270,11 @@ export class AddMultipleReceiptsModel implements OnDestroy {
 
   handleRadius(): number {
     const base = Math.max(this.imageWidth(), this.imageHeight());
-    return Math.max(6, Math.round(base * 0.009));
+    const fromImage = Math.max(6, Math.round(base * 0.009));
+    const renderedWidth = this.overlaySvgRef?.nativeElement.getBoundingClientRect().width ?? 0;
+    if (!renderedWidth) return fromImage;
+    const minOnScreen = 11 * (this.imageWidth() / renderedWidth);
+    return Math.max(fromImage, Math.round(minOnScreen));
   }
 
   strokeWidth(): number {
@@ -297,7 +301,7 @@ export class AddMultipleReceiptsModel implements OnDestroy {
   }
 
   onSvgPointerDown(event: PointerEvent): void {
-    if (event.button !== 0 || this.isProcessing()) return;
+    if (!event.isPrimary || event.button !== 0 || this.isProcessing()) return;
     event.preventDefault();
     const pt = this.getSvgPoint(event);
     const created: EditableBox = {
@@ -321,7 +325,7 @@ export class AddMultipleReceiptsModel implements OnDestroy {
 
   onBoxPointerDown(box: EditableBox, event: PointerEvent): void {
     event.stopPropagation();
-    if (event.button !== 0 || this.isProcessing()) return;
+    if (!event.isPrimary || event.button !== 0 || this.isProcessing()) return;
     event.preventDefault();
     this.selectedBoxUid.set(box.uid);
     const pt = this.getSvgPoint(event);
@@ -337,7 +341,7 @@ export class AddMultipleReceiptsModel implements OnDestroy {
 
   onHandlePointerDown(box: EditableBox, handle: 'nw' | 'ne' | 'sw' | 'se', event: PointerEvent): void {
     event.stopPropagation();
-    if (event.button !== 0 || this.isProcessing()) return;
+    if (!event.isPrimary || event.button !== 0 || this.isProcessing()) return;
     event.preventDefault();
     this.selectedBoxUid.set(box.uid);
     const pt = this.getSvgPoint(event);
@@ -355,7 +359,8 @@ export class AddMultipleReceiptsModel implements OnDestroy {
   onWindowPointerMove(event: PointerEvent): void {
     if (!this.dragState || this.dragState.boxUid === null) return;
 
-    if (event.buttons === 0) {
+    if (!event.isPrimary) return;
+    if (event.pointerType === 'mouse' && event.buttons === 0) {
       this.finishDrag();
       return;
     }

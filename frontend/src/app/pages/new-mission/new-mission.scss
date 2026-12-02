@@ -17,7 +17,8 @@
 
 .mission-card {
   order: 1;
-  flex: 0 0 760px;
+  flex: 0 1 760px;
+  min-width: 0;
   width: 100%;
   max-width: 760px;
   margin: 0;
@@ -82,7 +83,12 @@
   @media (max-width: 1100px) {
     position: static;
     max-width: 100%;
+    min-width: 0;
     width: 100%;
+  }
+
+  @media (max-width: 600px) {
+    padding: 14px 12px;
   }
 
   &__header {
@@ -104,6 +110,16 @@
       margin: 0;
       font-size: 1.05rem;
     }
+  }
+}
+
+.mission-card .map-sidebar {
+  margin-bottom: 18px;
+  box-shadow: none;
+  animation: none;
+
+  .map-container {
+    height: 300px;
   }
 }
 
@@ -401,10 +417,10 @@
   max-width: 860px;
 
   &__frame {
-    width: 100%;
-    height: 70vh;
+    height: 70dvh;
     border: 1px solid var(--color-border-subtle);
     border-radius: var(--radius-sm);
+    overflow: hidden;
   }
 }
 
@@ -488,9 +504,16 @@
   margin-top: 32px;
   padding-top: 20px;
   border-top: 1px solid var(--color-border-subtle);
+  flex-wrap: wrap;
 
   .btn {
     min-width: 160px;
+  }
+
+  @media (max-width: 500px) {
+    flex-direction: column;
+    gap: 10px;
+    .btn { width: 100%; min-width: 0; }
   }
 }
 
@@ -508,7 +531,7 @@
 .summary-modal {
   width: 100%;
   max-width: 660px;
-  max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
   box-shadow: var(--shadow-lg);
   animation: dropDownIn 0.2s ease-out;
@@ -540,9 +563,15 @@
     gap: 12px;
     padding-top: 14px;
     border-top: 1px solid var(--color-border-subtle);
+    flex-wrap: wrap;
 
     .btn {
       min-width: 130px;
+    }
+
+    @media (max-width: 500px) {
+      flex-direction: column-reverse;
+      .btn { width: 100%; min-width: 0; }
     }
   }
 
@@ -628,6 +657,8 @@
       }
 
       .summary-value {
+        min-width: 0;
+        overflow-wrap: anywhere;
         text-align: right;
         color: var(--color-text);
         font-variant-numeric: tabular-nums;
@@ -692,6 +723,7 @@
 
 .autocomplete-dropdown {
   position: absolute;
+  z-index: 20;
   top: 100%;
   left: 0;
   right: 0;

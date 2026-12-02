@@ -1,0 +1,29 @@
+<div class="viewer">
+  <div class="viewer__toolbar">
+    <button type="button" class="viewer__btn" (click)="zoomOut()" [disabled]="zoom() <= minZoom"
+      aria-label="Zoom out" title="Zoom out">−</button>
+    <span class="viewer__zoom" aria-live="polite">{{ zoom() * 100 | number:'1.0-0' }}%</span>
+    <button type="button" class="viewer__btn" (click)="zoomIn()" [disabled]="zoom() >= maxZoom"
+      aria-label="Zoom in" title="Zoom in">+</button>
+    <button type="button" class="viewer__btn viewer__btn--text" (click)="resetZoom()" [disabled]="zoom() === 1"
+      title="Fit to width">Fit</button>
+    @if (kind() === 'pdf' && pageCount() > 1) {
+      <span class="viewer__pages-count">{{ pageCount() }} pages</span>
+    }
+  </div>
+
+  <div #scroll class="viewer__scroll" [class.viewer__scroll--image]="kind() === 'image'" (wheel)="onWheel($event)">
+    @if (kind() === 'pdf') {
+      @if (isLoading()) {
+        <div class="viewer__status">Loading PDF…</div>
+      }
+      @if (error(); as err) {
+        <div class="viewer__status viewer__status--error">{{ err }}</div>
+      }
+      <div #pages class="viewer__content" [style.width.%]="zoom() * 100"></div>
+    } @else {
+      <img class="viewer__img" [src]="src()" [alt]="alt()" draggable="false"
+        [style.width.px]="imageWidth()" [class.is-pending]="imageWidth() === null" (load)="onImageLoad($event)" />
+    }
+  </div>
+</div>

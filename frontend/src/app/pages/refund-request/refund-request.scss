@@ -51,11 +51,11 @@
   border: none; border-radius: 50%; background: var(--rr-primary); color: #fff;
   font: inherit; font-size: 0.85rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; cursor: help;
   flex-shrink: 0;
-  &:hover .budget-alert-tooltip { opacity: 1; }
+  &:is(:hover, :focus) .budget-alert-tooltip { opacity: 1; }
 }
 .budget-alert-tooltip {
   position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
-  white-space: nowrap; padding: 6px 12px; z-index: 20;
+  width: max-content; max-width: min(260px, calc(100vw - 48px)); white-space: normal; text-align: center; padding: 6px 12px; z-index: 20;
   border-radius: var(--rr-radius); background: var(--rr-text); color: #fff;
   font-size: 0.82rem; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.15s ease;
 }
@@ -94,6 +94,20 @@
 .receipts-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-block-start: 18px; padding-block-start: 16px; border-top: 1px solid var(--rr-border); }
 .filter-section { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; text-align: center; }
 .filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; width: 100%; }
+.add-receipt-top, .filter-toggle { display: none; }
+.filter-head { display: contents; }
+.filter-toggle svg { transition: transform 0.2s ease; }
+.filter-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+@media (max-width: 640px) {
+  .add-receipt-top { display: inline-flex; justify-content: center; width: 100%; }
+  .add-receipt-bottom { display: none; }
+  .receipts-footer { justify-content: flex-end; }
+  .filter-head { display: flex; gap: 6px; flex: 1 1 55%; .filter-pill { flex: 1; justify-content: center; } }
+  .filter-head .filter-toggle { display: inline-flex; flex: none; }
+  .filter-select { flex: 1 1 40%; min-width: 0; }
+  .filter-bar > :not(.filter-head, .filter-select) { order: 1; }
+  .filter-bar.is-collapsed > :not(.filter-head, .filter-select) { display: none; }
+}
 .filter-divider { width: 1px; height: 20px; background: var(--rr-border); flex-shrink: 0; margin: 0 2px; }
 .filter-label { font-size: 0.8rem; font-weight: 600; color: var(--rr-muted); }
 .filter-pill {
@@ -115,8 +129,8 @@
   background: var(--rr-pill-bg); color: var(--rr-muted); font-size: 0.75rem; font-weight: 700;
 }
 .filter-select {
-  width: auto; padding: 6px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm);
-  background: var(--rr-surface); color: var(--rr-text); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+  width: auto; padding: 6px 32px 6px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+  background-position: right 10px center; color: var(--rr-text); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
 }
 
 .actions-cell { white-space: nowrap; text-align: right; }
@@ -194,24 +208,22 @@ app-add-refund-item-modal, app-add-multiple-receipts-model { display: flex; flex
 .modal-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow: hidden; }
 .receipt-pane { border-inline-end: 1px solid var(--rr-border); background: var(--rr-surface-alt); display: flex; flex-direction: column; padding: 20px; overflow-y: auto; }
 .pane-header {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-block-end: 12px;
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-block-end: 12px;
   h3 { margin: 0; font-size: 1.05rem; color: var(--rr-text); }
   .pane-actions { display: flex; align-items: center; gap: 10px; min-inline-size: 0; }
-  .file-name { font-size: 0.85rem; color: var(--rr-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 220px; }
+  .file-name { font-size: 0.85rem; color: var(--rr-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: min(220px, 100%); }
 }
 .btn--sm { padding: 4px 12px; font-size: 0.85rem; }
 .pane-status { flex: 1; display: grid; place-items: center; color: var(--rr-muted); }
 .pane-status--error { color: var(--rr-primary); }
-.pdf-iframe { inline-size: 100%; flex: 1; min-block-size: 400px; border: 1px solid var(--rr-border); border-radius: var(--rr-radius); }
-.preview-image-wrapper { flex: 1; display: grid; place-items: center; overflow: auto; }
-.image-preview { max-inline-size: 100%; max-block-size: 100%; object-fit: contain; border-radius: var(--rr-radius); }
+.file-viewer { flex: 1; min-block-size: 400px; border-radius: var(--rr-radius); overflow: hidden; }
 
 .form-pane { display: flex; flex-direction: column; padding: 24px; overflow-y: auto; }
 .detail-grid { display: flex; flex-direction: column; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .amount-row { grid-template-columns: 2fr 1fr; }
 .eur-equivalent {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
   background: var(--rr-surface-alt); font-variant-numeric: tabular-nums;
   &__value { color: var(--rr-text); font-weight: 700; }
   &__rate { color: var(--rr-muted); font-size: 0.85rem; }
@@ -229,7 +241,7 @@ app-add-refund-item-modal, app-add-multiple-receipts-model { display: flex; flex
   &__badge { padding: 1px 6px; border-radius: 999px; background: var(--rr-border); color: var(--rr-text); font-size: 0.7rem; font-weight: 700; text-transform: uppercase; flex-shrink: 0; }
 }
 .checkbox-group { display: flex; align-items: flex-end; padding-block-end: 8px; label { display: flex; align-items: center; margin: 0; cursor: pointer; } }
-.modal-footer { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 14px 24px; background: var(--rr-surface-alt); border-block-start: 1px solid var(--rr-border); }
+.modal-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px; padding: 14px 24px; background: var(--rr-surface-alt); border-block-start: 1px solid var(--rr-border); }
 
 .modal-dialog--confirm {
   block-size: auto; max-inline-size: 440px;
@@ -267,8 +279,18 @@ app-add-refund-item-modal, app-add-multiple-receipts-model { display: flex; flex
 .sk-box { width: 100%; max-width: 320px; height: 200px; border: 1px dashed var(--rr-border); }
 
 @media (max-width: 900px) {
-  .modal-body { grid-template-columns: 1fr; overflow-y: auto; }
+  .modal-body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
   .receipt-pane { border-inline-end: 0; border-block-end: 1px solid var(--rr-border); min-block-size: 320px; }
+}
+
+@media (max-width: 640px) {
+  .modal-header--tabs {
+    grid-template-columns: 1fr auto; padding: 12px 16px;
+    h2 { font-size: 1.1rem; }
+    .modal-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; }
+    .modal-tab { flex: 1; }
+  }
+  .modal-footer { padding: 12px 16px; }
 }
 
 @media (max-width: 560px) {
