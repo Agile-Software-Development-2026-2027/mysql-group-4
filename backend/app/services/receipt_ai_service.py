@@ -24,6 +24,7 @@ from app.schemas.receipt_ai import (
     ReceiptPageDTO,
 )
 from app.services.currency_service import CurrencyConversionService
+from app.services.receipt_rotation import rotate_image_bytes, rotate_receipt_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -144,6 +145,9 @@ def extract_pdf_content(raw_bytes: bytes) -> tuple[str, bytes | None]:
             if first_image_bytes is None and page.images:
                 try:
                     first_image_bytes = page.images[0].data
+                    page_rotation = (page.rotation or 0) % 360
+                    if page_rotation:
+                        first_image_bytes = rotate_image_bytes(first_image_bytes, page_rotation)
                 except Exception:
                     pass
         return "\n".join(pages_text).strip(), first_image_bytes
@@ -445,6 +449,7 @@ class ReceiptAIService:
         *,
         hint_currency: str | None = None,
         hint_country: str | None = None,
+        rotation: int = 0,
     ) -> ReceiptAutocompleteDTO:
         content_type = (file.content_type or "").lower()
         filename = (file.filename or "").lower()
@@ -471,6 +476,18 @@ class ReceiptAIService:
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                 detail="Receipt file exceeds 10 MB limit.",
             )
+
+        if rotation % 360:
+            try:
+                raw_bytes = await anyio.to_thread.run_sync(
+                    lambda: rotate_receipt_bytes(raw_bytes, rotation, is_pdf=is_pdf)
+                )
+            except Exception as exc:
+                logger.warning("Could not rotate receipt before extraction: %s", exc)
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Could not rotate the receipt file.",
+                )
 
         return await self.extract_receipt_from_bytes(
             raw_bytes,

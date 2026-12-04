@@ -45,6 +45,7 @@ export class QuickUploadReceiptModal implements AfterViewInit, OnDestroy {
   isDragging = signal(false);
   isProcessing = signal(false);
   errorMessage = signal<string | null>(null);
+  receiptRotation = signal(0);
 
   private pressedOutside = false;
   private removeFallbackListeners: (() => void) | null = null;
@@ -178,6 +179,7 @@ export class QuickUploadReceiptModal implements AfterViewInit, OnDestroy {
     this.cleanPreviews();
     this.selectedFile.set(file);
     this.errorMessage.set(null);
+    this.receiptRotation.set(0);
 
     const isPdfFile = lowerName.endsWith('.pdf') || file.type === 'application/pdf';
     this.isPdf.set(isPdfFile);
@@ -204,7 +206,7 @@ export class QuickUploadReceiptModal implements AfterViewInit, OnDestroy {
     this.isProcessing.set(true);
     this.errorMessage.set(null);
 
-    this.refundService.quickUploadReceipt(this.refundId, file).subscribe({
+    this.refundService.quickUploadReceipt(this.refundId, file, this.receiptRotation()).subscribe({
       next: (createdItem) => {
         this.isProcessing.set(false);
         this.toastService.showSuccess(

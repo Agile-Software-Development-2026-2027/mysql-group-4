@@ -123,11 +123,11 @@
 
           @if (isPdf() && pdfFileUrl()) {
             <div class="preview-frame-wrapper">
-              <app-receipt-viewer [src]="pdfFileUrl()!" kind="pdf" />
+              <app-receipt-viewer [src]="pdfFileUrl()!" kind="pdf" [(rotation)]="receiptRotation" />
             </div>
           } @else if (!isPdf() && previewUrl()) {
-            <div class="preview-image-wrapper">
-              <img [src]="previewUrl()" alt="Receipt Preview" class="image-preview" />
+            <div class="preview-frame-wrapper">
+              <app-receipt-viewer [src]="previewUrl()!" kind="image" alt="Receipt preview" [(rotation)]="receiptRotation" />
             </div>
           }
         </div>

@@ -11,6 +11,8 @@ from app.schemas.base import CamelModel
 
 MAX_EXPENSE_AMOUNT = Decimal("10000.00")
 
+ReceiptRotation = Literal[0, 90, 180, 270]
+
 TRANSPORT_SUBTYPES = {
     ExpenseSubtype.TRAIN, ExpenseSubtype.PLANE, ExpenseSubtype.SHIP,
     ExpenseSubtype.PUBLIC_TRANSPORT, ExpenseSubtype.TAXI_RENTAL, ExpenseSubtype.OWN_VEHICLE
@@ -87,6 +89,8 @@ class RefundReceiptUploadDTO(CamelModel):
 
 class RefundItemCreateDTO(RefundItemBase):
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
+
+    receipt_rotation: ReceiptRotation = 0
 
 
 class RefundItemDTO(RefundItemBase):
@@ -193,6 +197,7 @@ class RefundItemUpdateDTO(CamelModel):
     receipt_file_path: str | None = Field(default=None, min_length=1, max_length=512)
     receipt_original_filename: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, min_length=1, max_length=255)
+    receipt_rotation: ReceiptRotation = 0
 
 class RefundFilterDTO(CamelModel):
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)

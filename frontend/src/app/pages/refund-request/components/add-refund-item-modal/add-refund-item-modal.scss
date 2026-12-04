@@ -259,9 +259,42 @@ $radius: 4px;
       color: $text-muted;
     }
 
+    &__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
     .btn--sm {
       padding: 4px 10px;
       font-size: 0.8rem;
+    }
+
+    .autofill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+
+      &.is-highlighted {
+        border-color: #3b82f6;
+        background: #eff6ff;
+        color: #1e40af;
+      }
+
+      &__spinner {
+        width: 12px;
+        height: 12px;
+        border: 2px solid rgba(#3b82f6, 0.3);
+        border-top-color: #3b82f6;
+        border-radius: 50%;
+        animation: spin 0.7s linear infinite;
+      }
+    }
+
+    @media (pointer: coarse) {
+      .btn--sm {
+        min-height: 40px;
+      }
     }
   }
 
@@ -350,6 +383,26 @@ $radius: 4px;
     .spinner-badge {
       border: 2px solid rgba(#3b82f6, 0.3);
       border-top-color: #3b82f6;
+    }
+  }
+
+  .autofill-outdated-alert {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin-bottom: 16px;
+    padding: 10px 14px;
+    background: #eff6ff;
+    border-left: 4px solid #3b82f6;
+    color: #1e40af;
+    font-size: 0.85rem;
+    border-radius: 4px;
+
+    .btn--sm {
+      padding: 4px 10px;
+      font-size: 0.8rem;
     }
   }
 
