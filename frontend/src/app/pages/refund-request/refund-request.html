@@ -383,6 +383,16 @@
           </section>
 
           <form class="form-pane" [formGroup]="editForm" (ngSubmit)="saveItemChanges()">
+            @if (isExtractingEditOcr()) {
+              <div class="ocr-conversion-banner" role="status">
+                ✨ <strong>AI Auto-Fill:</strong> Scanning receipt text and detecting expense details...
+              </div>
+            }
+            @if (isEditOcrPrefilled()) {
+              <div class="ocr-prefilled-alert" role="status">
+                Fields were auto-filled from your receipt. Please review and correct any inaccurate values before saving.
+              </div>
+            }
             <div class="detail-grid">
               <div class="form-group">
                 <label for="editCategory">Expense Category *</label>
@@ -539,7 +549,7 @@
                   [disabled]="isSaving()">{{ isDraft() ? 'Cancel' : 'Close' }}</button>
           @if (isDraft()) {
             <button class="btn" type="button" (click)="saveItemChanges()"
-                    [disabled]="editForm.invalid || isSaving() || !isEditDateOkForSave() || isEditConverting() || isEditEuroAmountOverLimit() || (editForeignCurrency() !== 'EUR' && editEuroEquivalent() == null)">
+                    [disabled]="editForm.invalid || isSaving() || isExtractingEditOcr() || !isEditDateOkForSave() || isEditConverting() || isEditEuroAmountOverLimit() || (editForeignCurrency() !== 'EUR' && editEuroEquivalent() == null)">
               {{ isSaving() ? 'Saving...' : 'Save Changes' }}
             </button>
           }

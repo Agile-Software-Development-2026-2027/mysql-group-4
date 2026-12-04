@@ -11,12 +11,13 @@ import {
   Validators,
 } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 
 import { Topbar } from '../../components/topbar/topbar';
 import { AddRefundItemModal } from './components/add-refund-item-modal/add-refund-item-modal';
 import { AddMultipleReceiptsModel } from './components/add-multiple-receipts-model/add-multiple-receipts-model';
 import { API_CONFIG } from '../../core/config/api.config';
-import { AVAILABLE_CURRENCIES, ExpenseCategory, ExpenseSubtype, MAX_EXPENSE_AMOUNT_EUR, MissionDTO, RefundItemDTO, RefundItemFilterPayload, RefundItemUpdatePayload, RefundRequestDTO, RefundStatus } from '../../core/models';
+import { AVAILABLE_CURRENCIES, ExpenseCategory, ExpenseSubtype, MAX_EXPENSE_AMOUNT_EUR, MissionDTO, ReceiptAutocompleteDTO, RefundItemDTO, RefundItemFilterPayload, RefundItemUpdatePayload, RefundRequestDTO, RefundStatus } from '../../core/models';
 import { RefundService } from '../../services/refund.service';
 import { ToastService } from '../../services/toast.service';
 import { CurrencyConverter } from './currency-converter';
@@ -69,12 +70,19 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
   readonly filtersExpanded = signal(false);
   readonly isBatchModalOpen = signal(false);
 
+  private static readonly MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+  private static readonly ALLOWED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png', '.webp'];
+
   readonly selectedItem = signal<RefundItemDTO | null>(null);
   readonly isReceiptLoading = signal(false);
   readonly isSaving = signal(false);
   readonly receiptError = signal(false);
   readonly receiptPreview = signal<{ fileURL: string; isPdf: boolean; filename: string } | null>(null);
   readonly replacementFile = signal<File | null>(null);
+  readonly isExtractingEditOcr = signal(false);
+  readonly isEditOcrPrefilled = signal(false);
+  private editOcrSub: Subscription | null = null;
+  private defaultCurrency = 'EUR';
   readonly isSubmitting = signal(false);
   readonly confirmSubmitOpen = signal(false);
   readonly isDraft = computed(() => this.refund()?.status === RefundStatus.DRAFT);
@@ -85,7 +93,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
   readonly pendingReviewCount = computed(() => this.items().filter((it) => it.needsReview).length);
   readonly hasItemsPendingReview = computed(() => this.pendingReviewCount() > 0);
 
-  readonly availableCurrencies = [...AVAILABLE_CURRENCIES];
+  availableCurrencies = [...AVAILABLE_CURRENCIES];
   readonly maxExpenseAmountEur = MAX_EXPENSE_AMOUNT_EUR;
   readonly editConverter = new CurrencyConverter(this.refundService);
   readonly editForeignCurrency = this.editConverter.currency;
@@ -259,9 +267,22 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
         this.loadError.set(true);
       },
     });
+    this.refundService.getCurrencyProfile(id).subscribe({
+      next: (profile) => {
+        const currency = profile.defaultCurrency?.trim().toUpperCase();
+        if (!currency) return;
+        if (!this.availableCurrencies.includes(currency)) {
+          this.availableCurrencies = [...this.availableCurrencies, currency].sort();
+        }
+        this.defaultCurrency = currency;
+      },
+      error: (err) => {
+        console.error('Failed to load mission currency:', err);
+      },
+    });
   }
 
-  ngOnDestroy(): void { this.editConverter.reset(); this.revokePreviewUrl(); }
+  ngOnDestroy(): void { this.cancelEditOcr(); this.editConverter.reset(); this.revokePreviewUrl(); }
 
   private toDateString(d: Date): string {
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -312,6 +333,8 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
 
   openItemModal(item: RefundItemDTO): void {
     const id = this.refundId();
+    this.cancelEditOcr();
+    this.isEditOcrPrefilled.set(false);
     this.selectedItem.set(item);
     this.replacementFile.set(null);
     this.editConverter.reset(true, true);
@@ -390,19 +413,178 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     this.updateFormValidators(cat);
   }
 
+  private cancelEditOcr(): void {
+    this.editOcrSub?.unsubscribe();
+    this.editOcrSub = null;
+    this.isExtractingEditOcr.set(false);
+  }
+
   onReplaceReceipt(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
+
+    const lowerName = file.name.toLowerCase();
+    const isAllowed = RefundRequestComponent.ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+    if (!isAllowed) {
+      this.toastService.showError(
+        'Unsupported file format. Only PDF, JPG, PNG, or WEBP files are allowed.',
+        'Invalid File'
+      );
+      return;
+    }
+
+    if (file.size === 0) {
+      this.toastService.showError('The selected file is empty.', 'Empty File');
+      return;
+    }
+
+    if (file.size > RefundRequestComponent.MAX_FILE_SIZE_BYTES) {
+      this.toastService.showError('File size exceeds the 10MB limit.', 'File Too Large');
+      return;
+    }
+
+    this.cancelEditOcr();
+    this.isEditOcrPrefilled.set(false);
     this.replacementFile.set(file);
     this.revokePreviewUrl();
     this.receiptError.set(false);
     const fileURL = URL.createObjectURL(file);
     this.receiptPreview.set({
       fileURL,
-      isPdf: file.type === 'application/pdf',
+      isPdf: lowerName.endsWith('.pdf') || file.type === 'application/pdf',
       filename: file.name,
     });
+
+    this.triggerEditOcrExtraction(file);
+  }
+
+  private triggerEditOcrExtraction(file: File): void {
+    const refundId = this.refundId();
+    if (!refundId) return;
+
+    this.isExtractingEditOcr.set(true);
+    this.editOcrSub = this.refundService.extractReceipt(refundId, file).subscribe({
+      next: (dto: ReceiptAutocompleteDTO) => {
+        this.editOcrSub = null;
+        this.isExtractingEditOcr.set(false);
+
+        const hasExtractedFields = Boolean(
+          dto.category ||
+          dto.subtype ||
+          dto.amount != null ||
+          dto.currency ||
+          dto.startsAt ||
+          dto.endsAt ||
+          dto.issuedDate ||
+          dto.merchant ||
+          dto.description ||
+          dto.itineraryFrom ||
+          dto.itineraryTo
+        );
+
+        if (!hasExtractedFields) {
+          if (dto.warnings?.length) {
+            console.warn('AI receipt extraction returned warnings:', dto.warnings);
+          }
+          const warningDetails = dto.warnings?.length ? ` ${dto.warnings.join(' ')}` : '';
+          this.toastService.showWarning(
+            `Could not identify expense details on the receipt.${warningDetails} Please fill the fields manually.`,
+            'AI Auto-Fill'
+          );
+          return;
+        }
+
+        this.applyOcrToEditForm(dto);
+        this.toastService.showSuccess(
+          'Receipt analyzed with AI. Fields have been pre-filled.',
+          'AI Auto-Fill'
+        );
+      },
+      error: (err) => {
+        this.editOcrSub = null;
+        this.isExtractingEditOcr.set(false);
+        console.warn('AI receipt extraction skipped/failed:', err);
+        const detail = err?.error?.detail;
+        const errorDetails = typeof detail === 'string'
+          ? ` ${detail}`
+          : typeof err?.message === 'string'
+            ? ` ${err.message}`
+            : '';
+        this.toastService.showWarning(
+          `Receipt analysis failed.${errorDetails} Please fill the fields manually.`,
+          'AI Auto-Fill'
+        );
+      },
+    });
+  }
+
+  private applyOcrToEditForm(dto: ReceiptAutocompleteDTO): void {
+    this.editConverter.reset(true, true);
+
+    if (dto.currency) {
+      const currency = dto.currency.toUpperCase();
+      if (!this.availableCurrencies.includes(currency)) {
+        this.availableCurrencies = [...this.availableCurrencies, currency].sort();
+      }
+      this.editForeignCurrency.set(currency);
+    } else {
+      this.editForeignCurrency.set(this.defaultCurrency);
+    }
+
+    const currentCategory = this.editForm.get('category')?.value as ExpenseCategory;
+    const nextCategory = dto.category ?? currentCategory;
+    const subtypeOptions = this.subtypeMap[nextCategory] ?? [];
+    const defaultSubtype = nextCategory === ExpenseCategory.OTHER ? null : subtypeOptions[0]?.value ?? null;
+    const extractedSubtypeValid = dto.subtype && subtypeOptions.some((o) => o.value === dto.subtype)
+      ? dto.subtype
+      : null;
+    const nextSubtype = dto.category
+      ? (extractedSubtypeValid ?? defaultSubtype)
+      : (extractedSubtypeValid ?? this.editForm.get('subtype')?.value ?? defaultSubtype);
+
+    const descriptionParts = [dto.merchant, dto.description].filter(Boolean);
+    const description = descriptionParts.length > 0 ? descriptionParts.join(' - ').slice(0, 255) : '';
+
+    this.editForm.patchValue({
+      category: nextCategory,
+      subtype: nextSubtype,
+      itineraryFrom: nextCategory === ExpenseCategory.TRANSPORT ? (dto.itineraryFrom ?? '') : '',
+      itineraryTo: nextCategory === ExpenseCategory.TRANSPORT ? (dto.itineraryTo ?? '') : '',
+      startsAt: this.toInputDateTime(dto.startsAt),
+      endsAt:
+        nextCategory === ExpenseCategory.TRANSPORT || nextCategory === ExpenseCategory.ACCOMMODATION
+          ? this.toInputDateTime(dto.endsAt)
+          : '',
+      requestedAmount: dto.amount ?? null,
+      description,
+    });
+    this.updateFormValidators(nextCategory);
+
+    const maxDate = this.editMaxConversionDate();
+    if (dto.issuedDate) {
+      this.editConversionDate.set(dto.issuedDate);
+    } else if (dto.startsAt) {
+      const startDay = dto.startsAt.slice(0, 10);
+      this.editConversionDate.set(startDay <= maxDate ? startDay : maxDate);
+    }
+
+    if (dto.convertedAmountEur && dto.exchangeRate) {
+      this.editConverter.applyPrefilled(
+        dto.currency?.toUpperCase() ?? 'EUR',
+        dto.amount ?? 0,
+        dto.convertedAmountEur,
+        dto.exchangeRate,
+        dto.issuedDate ?? this.editConversionDate()
+      );
+    } else {
+      this.scheduleEditConvert(0);
+    }
+
+    this.isEditOcrPrefilled.set(true);
+    this.editForm.markAllAsTouched();
+    this.editForm.updateValueAndValidity();
   }
 
   private formatToIso(val?: string | null): string | null {
@@ -448,7 +630,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     const current = this.selectedItem();
     const refundId = this.refundId();
     if (
-      !current || !refundId || this.editForm.invalid || this.isSaving() || !this.isDraft() ||
+      !current || !refundId || this.editForm.invalid || this.isSaving() || this.isExtractingEditOcr() || !this.isDraft() ||
       !this.isEditDateOkForSave() || this.isEditEuroAmountOverLimit() ||
       (this.editForeignCurrency() !== 'EUR' && (this.isEditConverting() || this.editEuroEquivalent() == null))
     ) {
@@ -502,6 +684,8 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
   }
 
   closeItemModal(): void {
+    this.cancelEditOcr();
+    this.isEditOcrPrefilled.set(false);
     this.editConverter.reset(true, true);
     this.selectedItem.set(null);
     this.isReceiptLoading.set(false);
