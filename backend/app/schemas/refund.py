@@ -156,9 +156,13 @@ class RefundMissionDTO(CamelModel):
     estimated_cost: Decimal
     requester: RefundRequesterDTO
 
+class RefundReviewItemDTO(RefundItemDTO):
+    # Solo per l'admin: campi corretti dall'utente rispetto all'OCR, con il valore originale letto dall'AI.
+    edited_fields: dict[str, str | None] = Field(default_factory=dict)
 
 class RefundReviewDTO(RefundRequestDTO):
     mission: RefundMissionDTO
+    items: list[RefundReviewItemDTO] = Field(default_factory=list)
 
 
 class RefundItemDecisionDTO(CamelModel):

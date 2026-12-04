@@ -587,7 +587,7 @@ class RefundService:
         if not description:
             description = "Pending review"
 
-        return RefundItem(
+        item = RefundItem(
             refund_request_id=refund_request_id,
             category=category,
             subtype=subtype,
@@ -605,6 +605,9 @@ class RefundService:
             created_by=user_id,
             updated_by=user_id,
         )
+        # Salviamo cosa ha letto l'OCR, per mostrare all'admin le eventuali correzioni dell'utente.
+        item.ocr_original = item.ocr_snapshot()
+        return item
 
     async def _cleanup_minio_objects(self, object_names: list[str]) -> None:
         for object_name in object_names:
