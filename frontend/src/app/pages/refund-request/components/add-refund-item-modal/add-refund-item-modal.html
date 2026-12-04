@@ -70,9 +70,16 @@
                   ({{ ((selectedFile()?.size ?? 0) / 1024) | number:'1.1-1' }} KB)
                 </span>
               </div>
-              <button class="btn btn--outline btn--sm" type="button" (click)="removeReceipt()">
+              <button class="btn btn--outline btn--sm" type="button" (click)="replaceFileInput.click()">
                 Replace
               </button>
+              <input
+                #replaceFileInput
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.webp"
+                class="hidden-input"
+                (change)="onFileInputChange($event)"
+              />
             </div>
 
             @if (isUploading()) {
@@ -378,7 +385,7 @@
           class="btn btn-submit"
           type="button"
           (click)="submit()"
-          [disabled]="form.invalid || !uploadedReceipt() || isSubmitting() || isUploading() || isConvertingCurrency() || (foreignCurrency() !== 'EUR' && euroEquivalent() == null) || isEuroAmountOverLimit()"
+          [disabled]="form.invalid || !uploadedReceipt() || isSubmitting() || isUploading() || isExtractingOcr() || isConvertingCurrency() || (foreignCurrency() !== 'EUR' && euroEquivalent() == null) || isEuroAmountOverLimit()"
         >
           @if (isSubmitting()) {
             <span class="btn-spinner" aria-label="Saving..."></span>
