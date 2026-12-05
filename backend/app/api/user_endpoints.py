@@ -34,6 +34,8 @@ async def update_current_user_profile(
         user.surname = payload.surname.strip()
     if payload.department is not None:
         user.department = payload.department.strip()
+    if payload.favourite_currency is not None:
+        user.favourite_currency = payload.favourite_currency.strip()
 
     await session.commit()
     await session.refresh(user)

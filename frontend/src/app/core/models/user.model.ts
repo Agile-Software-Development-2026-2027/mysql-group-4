@@ -15,6 +15,7 @@ export interface User {
   isActive?: boolean;
   isSuperuser?: boolean;
   isVerified?: boolean;
+  favouriteCurrency?: string;
 }
 
 export interface UserCreate {
@@ -25,11 +26,13 @@ export interface UserCreate {
   fiscalCode: string;
   department: string;
   employmentLevel: EmploymentLevel | string;
+  favouriteCurrency?: string;
 }
 
 export interface UserUpdatePayload {
   name?: string;
   surname?: string;
+  favouriteCurrency?: string;
   department?: string;
 }
 

@@ -20,6 +20,7 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
     fiscal_code: Mapped[str] = mapped_column(String(16), unique=True, index=True, nullable=False)
     employment_level: Mapped[EmploymentLevel] = mapped_column(Enum(EmploymentLevel, name="employment_level_enum"), nullable=False)
     department: Mapped[str] = mapped_column(String(50), nullable=False)
+    favourite_currency: Mapped[str] = mapped_column(String(3), nullable=False, default="EUR")
 
     requested_missions: Mapped[list["Mission"]] = relationship(
         back_populates="requester",
