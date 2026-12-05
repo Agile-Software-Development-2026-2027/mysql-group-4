@@ -102,6 +102,9 @@
       <div class="expenses-card__header">
         <h2 id="expenses-title">Expenses</h2>
         <span class="count">{{ refund.items.length }}</span>
+        @if (editedCount() > 0) {
+          <span class="edited-summary">{{ editedCount() }} edited after AI scan</span>
+        }
         @if (isEditable()) {
           <p class="hint">Expand an expense to set the refundable amount, or tick the box to refund it in full.</p>
         }
@@ -154,20 +157,25 @@
                     />
                   </td>
                 }
-                <td data-label="Category">
+                <td data-label="Category" [class.is-edited]="isEdited(item, 'category', 'subtype')">
                   <span class="cat-badge">
                     <ng-container *ngTemplateOutlet="categoryIcon; context: { $implicit: item.category }"></ng-container>
                     {{ humanize(item.category) }}
                   </span>
                 </td>
-                <td class="desc-cell" data-label="Description">{{ item.description }}</td>
-                <td class="date-cell" data-label="Date">
+                <td class="desc-cell" data-label="Description" [class.is-edited]="isEdited(item, 'description')">
+                  {{ item.description }}
+                  @if (editedList(item).length > 0) {
+                    <span class="edited-tag">Edited</span>
+                  }
+                </td>
+                <td class="date-cell" data-label="Date" [class.is-edited]="isEdited(item, 'starts_at', 'ends_at')">
                   {{ item.startsAt | date:(item.category === 'TRANSPORT' ? 'dd/MM/yyyy HH:mm' : 'dd/MM/yyyy') }}
                   @if (item.endsAt) {
                     <span class="date-cell__end">→ {{ item.endsAt | date:(item.category === 'TRANSPORT' ? 'dd/MM/yyyy HH:mm' : 'dd/MM/yyyy') }}</span>
                   }
                 </td>
-                <td class="num" data-label="Requested">{{ item.requestedAmount | number:'1.2-2' }} {{ item.currency }}</td>
+                <td class="num" data-label="Requested" [class.is-edited]="isEdited(item, 'requested_amount')">{{ item.requestedAmount | number:'1.2-2' }} {{ item.currency }}</td>
                 <td class="num refundable" data-label="Refundable"
                     [class.is-full]="isItemFullRefund(item.id)"
                     [class.is-zero]="!(refundableAmounts()[item.id])">
@@ -183,6 +191,21 @@
               @if (expandedId() === item.id) {
                 <tr class="details-row">
                   <td [attr.colspan]="isEditable() ? 7 : 6">
+                    @if (editedList(item).length > 0) {
+                      <div class="ocr-compare">
+                        <span class="ocr-compare__label">Changed by the requester</span>
+                        <div class="ocr-compare__grid">
+                          <span></span><span class="ocr-compare__head">AI read</span><span></span><span class="ocr-compare__head">Now</span>
+                          @for (entry of editedList(item); track entry[0]) {
+                            <span class="ocr-compare__field">{{ fieldLabels[entry[0]] ?? humanize(entry[0]) }}</span>
+                            <span class="ocr-compare__old">{{ formatValue(entry[0], entry[1]) }}</span>
+                            <span aria-hidden="true">→</span>
+                            <span class="ocr-compare__new">{{ formatValue(entry[0], currentValue(item, entry[0])) }}</span>
+                          }
+                        </div>
+                      </div>
+                    }
+
                     <dl class="details-grid">
                       <div><dt>Type</dt><dd>{{ humanize(item.subtype ?? item.category) }}</dd></div>
                       @if (item.itineraryFrom) {
@@ -315,16 +338,6 @@
         <button class="btn btn--outline btn--sm" type="button" (click)="closeReceipt()">Close</button>
       </div>
     </div>
-    @if (receipt.isPdf) {
-      <app-receipt-viewer [src]="receipt.fileURL" kind="pdf" />
-    } @else {
-      <img
-        [src]="receipt.url"
-        [alt]="receipt.filename"
-        [class.is-zoomed]="zoomed()"
-        [title]="zoomed() ? 'Click to fit' : 'Click to zoom'"
-        (click)="zoomed.set(!zoomed())"
-      />
-    }
+    <app-receipt-viewer [src]="receipt.fileURL" [kind]="receipt.isPdf ? 'pdf' : 'image'" [alt]="receipt.filename" />
   </aside>
 }

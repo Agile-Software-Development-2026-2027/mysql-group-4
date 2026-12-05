@@ -157,12 +157,6 @@ thead .checkbox-col input[type='checkbox']:is(:checked, :indeterminate) { box-sh
   &__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   &__actions { display: flex; gap: 8px; flex-shrink: 0; }
   .panel-icon-btn { padding: 6px 10px; }
-
-  img {
-    display: block; flex-shrink: 0; width: auto; height: auto; max-width: 100%;
-    max-height: calc(100dvh - var(--topbar-height) - var(--bottom-nav-h, 0px) - 70px); margin: 0 auto; object-fit: contain; cursor: zoom-in;
-    &.is-zoomed { width: 100%; max-height: none; cursor: zoom-out; }
-  }
 }
 
 .confirm-modal {
@@ -211,4 +205,24 @@ thead .checkbox-col input[type='checkbox']:is(:checked, :indeterminate) { box-sh
 @media (prefers-reduced-motion: reduce) {
   .sk { animation: none; }
   .chevron, .back-btn { transition: none; }
+}
+
+.edited-summary {
+  margin-left: auto; padding: 3px 10px; border-radius: var(--radius-pill);
+  background: var(--color-warning-tint); color: var(--color-warning); font-size: 0.8rem; font-weight: 700;
+}
+.expense-row td.is-edited { background: var(--color-warning-tint); box-shadow: inset 3px 0 0 var(--color-warning); }
+.edited-tag {
+  display: inline-block; margin-left: 8px; padding: 1px 8px; vertical-align: middle;
+  border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-warning);
+  font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+}
+.ocr-compare {
+  margin-bottom: 20px; padding: 12px 16px; border-left: 3px solid var(--color-warning); background: var(--color-warning-tint);
+  &__label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--color-warning); }
+  &__grid { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px 12px; margin-top: 8px; align-items: center; }
+  &__head { font-size: 0.75rem; color: var(--color-text-muted); }
+  &__field { font-size: 0.85rem; color: var(--color-text-muted); }
+  &__old { text-decoration: line-through; color: var(--color-text-muted); overflow-wrap: anywhere; }
+  &__new { font-weight: 700; overflow-wrap: anywhere; }
 }

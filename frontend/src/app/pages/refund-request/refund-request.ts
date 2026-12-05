@@ -22,6 +22,7 @@ import { RefundService } from '../../services/refund.service';
 import { ToastService } from '../../services/toast.service';
 import { CurrencyConverter } from './currency-converter';
 import { ReceiptViewer } from '../../components/receipt-viewer/receipt-viewer';
+import { autofillErrorMessage, autofillNoFieldsMessage, mapReceiptAutofill } from './receipt-autofill';
 
 @Component({
   selector: 'app-refund-request',
@@ -79,10 +80,17 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
   readonly receiptError = signal(false);
   readonly receiptPreview = signal<{ fileURL: string; isPdf: boolean; filename: string } | null>(null);
   readonly replacementFile = signal<File | null>(null);
-  readonly isExtractingEditOcr = signal(false);
   readonly isEditOcrPrefilled = signal(false);
-  private editOcrSub: Subscription | null = null;
   private defaultCurrency = 'EUR';
+  readonly receiptRotation = signal(0);
+  readonly isEditAutofilling = signal(false);
+  private readonly lastEditAutofillRotation = signal<number | null>(null);
+  readonly isEditAutofillOutdated = computed(() => {
+    const last = this.lastEditAutofillRotation();
+    return last !== null && last !== this.receiptRotation() && !this.isEditAutofilling();
+  });
+  private receiptBlob: Blob | null = null;
+  private editAutofillSub: Subscription | null = null;
   readonly isSubmitting = signal(false);
   readonly confirmSubmitOpen = signal(false);
   readonly isDraft = computed(() => this.refund()?.status === RefundStatus.DRAFT);
@@ -282,7 +290,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     });
   }
 
-  ngOnDestroy(): void { this.cancelEditOcr(); this.editConverter.reset(); this.revokePreviewUrl(); }
+  ngOnDestroy(): void { this.cancelEditOcr(); this.editConverter.reset(); this.resetEditReceiptState(); this.revokePreviewUrl(); }
 
   private toDateString(d: Date): string {
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -337,6 +345,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     this.isEditOcrPrefilled.set(false);
     this.selectedItem.set(item);
     this.replacementFile.set(null);
+    this.resetEditReceiptState();
     this.editConverter.reset(true, true);
     this.editForeignCurrency.set('EUR');
     const maxDate = this.editMaxConversionDate();
@@ -367,6 +376,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     this.isReceiptLoading.set(true);
     this.refundService.downloadReceipt(id, item.id).subscribe({
       next: (blob) => {
+        this.receiptBlob = blob;
         const fileURL = URL.createObjectURL(blob);
         this.receiptPreview.set({
           fileURL,
@@ -414,9 +424,9 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
   }
 
   private cancelEditOcr(): void {
-    this.editOcrSub?.unsubscribe();
-    this.editOcrSub = null;
-    this.isExtractingEditOcr.set(false);
+    this.editAutofillSub?.unsubscribe();
+    this.editAutofillSub = null;
+    this.isEditAutofilling.set(false);
   }
 
   onReplaceReceipt(event: Event): void {
@@ -448,6 +458,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     this.cancelEditOcr();
     this.isEditOcrPrefilled.set(false);
     this.replacementFile.set(file);
+    this.resetEditReceiptState();
     this.revokePreviewUrl();
     this.receiptError.set(false);
     const fileURL = URL.createObjectURL(file);
@@ -464,11 +475,13 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     const refundId = this.refundId();
     if (!refundId) return;
 
-    this.isExtractingEditOcr.set(true);
-    this.editOcrSub = this.refundService.extractReceipt(refundId, file).subscribe({
+    this.isEditAutofilling.set(true);
+    this.receiptRotation.set(0);
+    this.lastEditAutofillRotation.set(0);
+    this.editAutofillSub = this.refundService.extractReceipt(refundId, file, 0).subscribe({
       next: (dto: ReceiptAutocompleteDTO) => {
-        this.editOcrSub = null;
-        this.isExtractingEditOcr.set(false);
+        this.editAutofillSub = null;
+        this.isEditAutofilling.set(false);
 
         const hasExtractedFields = Boolean(
           dto.category ||
@@ -503,8 +516,8 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
         );
       },
       error: (err) => {
-        this.editOcrSub = null;
-        this.isExtractingEditOcr.set(false);
+        this.editAutofillSub = null;
+        this.isEditAutofilling.set(false);
         console.warn('AI receipt extraction skipped/failed:', err);
         const detail = err?.error?.detail;
         const errorDetails = typeof detail === 'string'
@@ -630,7 +643,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     const current = this.selectedItem();
     const refundId = this.refundId();
     if (
-      !current || !refundId || this.editForm.invalid || this.isSaving() || this.isExtractingEditOcr() || !this.isDraft() ||
+      !current || !refundId || this.editForm.invalid || this.isSaving() || this.isEditAutofilling() || !this.isDraft() ||
       !this.isEditDateOkForSave() || this.isEditEuroAmountOverLimit() ||
       (this.editForeignCurrency() !== 'EUR' && (this.isEditConverting() || this.editEuroEquivalent() == null))
     ) {
@@ -653,6 +666,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
       currency: 'EUR',
       isTraceable: Boolean(v.isTraceable),
       description: this.editConverter.appendNote(String(v.description)),
+      receiptRotation: this.receiptRotation() || undefined,
     };
 
     this.isSaving.set(true);
@@ -687,12 +701,83 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     this.cancelEditOcr();
     this.isEditOcrPrefilled.set(false);
     this.editConverter.reset(true, true);
+    this.resetEditReceiptState();
     this.selectedItem.set(null);
     this.isReceiptLoading.set(false);
     this.isSaving.set(false);
     this.receiptError.set(false);
     this.replacementFile.set(null);
     this.revokePreviewUrl();
+  }
+
+  private resetEditReceiptState(): void {
+    this.editAutofillSub?.unsubscribe();
+    this.editAutofillSub = null;
+    this.isEditAutofilling.set(false);
+    this.receiptRotation.set(0);
+    this.lastEditAutofillRotation.set(null);
+    this.receiptBlob = null;
+  }
+
+  rerunEditAutofill(): void {
+    const refundId = this.refundId();
+    const item = this.selectedItem();
+    const blob = this.replacementFile() ?? this.receiptBlob;
+    if (!refundId || !item || !blob || !this.isDraft() || this.isEditAutofilling()) return;
+
+    const file = blob instanceof File
+      ? blob
+      : new File([blob], item.receiptOriginalFilename, { type: blob.type });
+    const rotation = this.receiptRotation();
+    this.isEditAutofilling.set(true);
+    this.lastEditAutofillRotation.set(rotation);
+    this.editAutofillSub = this.refundService.extractReceipt(refundId, file, rotation).subscribe({
+      next: (dto) => {
+        this.isEditAutofilling.set(false);
+        const { patch, currency, hasExtractedFields } = mapReceiptAutofill(dto);
+        if (!hasExtractedFields) {
+          this.toastService.showWarning(autofillNoFieldsMessage(dto), 'AI Auto-Fill');
+          return;
+        }
+
+        if (patch.category && patch.category !== this.editForm.value.category) {
+          this.editForm.patchValue({ category: patch.category });
+          this.onEditCategoryChange();
+        }
+        const cat = this.editForm.value.category as ExpenseCategory;
+        const hasEnd = cat === ExpenseCategory.TRANSPORT || cat === ExpenseCategory.ACCOMMODATION;
+        this.editForm.patchValue({
+          ...(patch.subtype && cat !== ExpenseCategory.OTHER ? { subtype: patch.subtype } : {}),
+          ...(cat === ExpenseCategory.TRANSPORT && patch.itineraryFrom ? { itineraryFrom: patch.itineraryFrom } : {}),
+          ...(cat === ExpenseCategory.TRANSPORT && patch.itineraryTo ? { itineraryTo: patch.itineraryTo } : {}),
+          ...(patch.startsAt ? { startsAt: this.toInputDateTime(patch.startsAt) } : {}),
+          ...(hasEnd && patch.endsAt ? { endsAt: this.toInputDateTime(patch.endsAt) } : {}),
+          ...(patch.requestedAmount != null ? { requestedAmount: patch.requestedAmount } : {}),
+          ...(patch.description ? { description: patch.description } : {}),
+        });
+        this.editForm.markAllAsTouched();
+
+        if (currency) {
+          if (!this.availableCurrencies.includes(currency)) this.availableCurrencies.push(currency);
+          this.editForeignCurrency.set(currency);
+        }
+        const issued = patch.issuedDate ?? patch.startsAt?.slice(0, 10);
+        if (issued && issued <= this.editMaxConversionDate()) this.editConversionDate.set(issued);
+        if (patch.requestedAmount != null || currency) this.editConverter.lockedNote.set(null);
+
+        const foreign = this.editForeignCurrency();
+        if (foreign !== 'EUR' && dto.convertedAmountEur && dto.exchangeRate && dto.amount != null) {
+          this.editConverter.applyPrefilled(foreign, dto.amount, dto.convertedAmountEur, dto.exchangeRate, dto.issuedDate);
+        } else {
+          this.scheduleEditConvert(0);
+        }
+        this.toastService.showSuccess('Receipt analyzed with AI. Review the updated fields before saving.', 'AI Auto-Fill');
+      },
+      error: (err) => {
+        this.isEditAutofilling.set(false);
+        this.toastService.showWarning(autofillErrorMessage(err), 'AI Auto-Fill');
+      },
+    });
   }
 
   private revokePreviewUrl(): void {
