@@ -46,6 +46,7 @@ export interface RefundItemDTO {
   updatedAt: string;
   createdBy?: string | null;
   updatedBy?: string | null;
+  editedFields?: Record<string, string | null>;
 }
 
 export interface RefundRequestDTO {
@@ -103,6 +104,20 @@ export interface RefundReceiptUploadDTO {
   receiptOriginalFilename: string;
 }
 
+
+// Valori letti dall'OCR nel modal "Single Receipt", mandati al backend insieme alla spesa.
+export interface OcrOriginalPayload {
+  category?: ExpenseCategory | null;
+  subtype?: ExpenseSubtype | null;
+  description?: string | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  requestedAmount?: number | null;
+  itineraryFrom?: string | null;
+  itineraryTo?: string | null;
+}
+
+
 export interface RefundItemCreatePayload {
   category: ExpenseCategory;
   subtype?: ExpenseSubtype | null;
@@ -117,6 +132,7 @@ export interface RefundItemCreatePayload {
   receiptFilePath: string;
   receiptOriginalFilename: string;
   description: string;
+  ocrOriginal?: OcrOriginalPayload | null;
   receiptRotation?: number;
 }
 

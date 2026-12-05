@@ -32,7 +32,7 @@ from app.crud.fund_repository import FundRepository
 from app.crud.mission_repository import MissionRepository
 from app.crud.refund_repository import RefundRepository
 from app.db.models import User
-from app.db.refund_item import RefundItem
+from app.db.refund_item import RefundItem, build_ocr_snapshot
 from app.db.refund_request import RefundRequest
 from app.schemas.page import Page, PageRequest
 from app.schemas.receipt_ai import BoundingBoxDTO, ReceiptAutocompleteDTO
@@ -319,7 +319,7 @@ class RefundService:
                 refund_request, refund_request.total_requested_amount + data.requested_amount
             )
 
-            fields = data.model_dump(exclude={"receipt_rotation"})
+            fields = data.model_dump(exclude={"receipt_rotation", "ocr_original"})
             rotated_path: str | None = None
             try:
                 if data.receipt_rotation:
@@ -334,6 +334,9 @@ class RefundService:
                     created_by=user.id,
                     updated_by=user.id,
                 )
+                # Se la spesa arriva dal modal con OCR, salviamo cosa aveva letto l'AI.
+                if data.ocr_original is not None:
+                    refund_item.ocr_original = build_ocr_snapshot(data.ocr_original)
                 saved = await self.refund_repository.save_item(self.session, refund_item)
                 refund_request.total_requested_amount += data.requested_amount
                 await self.session.flush()
@@ -644,7 +647,7 @@ class RefundService:
         if not description:
             description = "Pending review"
 
-        return RefundItem(
+        item = RefundItem(
             refund_request_id=refund_request_id,
             category=category,
             subtype=subtype,
@@ -662,6 +665,9 @@ class RefundService:
             created_by=user_id,
             updated_by=user_id,
         )
+        # Salviamo cosa ha letto l'OCR, per mostrare all'admin le eventuali correzioni dell'utente.
+        item.ocr_original = item.ocr_snapshot()
+        return item
 
     async def _cleanup_minio_objects(self, object_names: list[str]) -> None:
         for object_name in object_names:
