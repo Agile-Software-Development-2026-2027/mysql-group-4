@@ -32,6 +32,10 @@ def _serialize(value):
         return str(value.quantize(Decimal("0.01"))) # 12.5 -> "12.50", così 12.5 e 12.50 risultano uguali
     return str(value)
 
+# Foto dei campi tracciati presi da un oggetto qualsiasi (un RefundItem o i valori OCR inviati dal frontend).
+def build_ocr_snapshot(source) -> dict[str, str | None]:
+    return {field: _serialize(getattr(source, field, None)) for field in OCR_TRACKED_FIELDS}
+
 class RefundItem(Base):
     __tablename__ = "refund_items"
     __table_args__ = (
@@ -118,7 +122,7 @@ class RefundItem(Base):
 
     # Foto dei valori attuali dei campi tracciati, già convertiti in stringa.
     def ocr_snapshot(self) -> dict[str, str | None]:
-        return {field: _serialize(getattr(self, field)) for field in OCR_TRACKED_FIELDS}
+        return build_ocr_snapshot(self)
 
     # Campi modificati dall'utente rispetto all'OCR, con il valore originale letto dall'AI.
     # Esempio: {"requested_amount": "12.50"}. Vuoto se nulla è cambiato o se la spesa non viene dall'OCR.

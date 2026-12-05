@@ -32,7 +32,7 @@ from app.crud.fund_repository import FundRepository
 from app.crud.mission_repository import MissionRepository
 from app.crud.refund_repository import RefundRepository
 from app.db.models import User
-from app.db.refund_item import RefundItem
+from app.db.refund_item import RefundItem, build_ocr_snapshot
 from app.db.refund_request import RefundRequest
 from app.schemas.page import Page, PageRequest
 from app.schemas.receipt_ai import BoundingBoxDTO, ReceiptAutocompleteDTO
@@ -319,11 +319,14 @@ class RefundService:
             )
 
             refund_item = RefundItem(
-                **data.model_dump(),
+                **data.model_dump(exclude={"ocr_original"}),
                 refund_request_id=refund_request_id,
                 created_by=user.id,
                 updated_by=user.id,
             )
+            # Se la spesa arriva dal modal con OCR, salviamo cosa aveva letto l'AI.
+            if data.ocr_original is not None:
+                refund_item.ocr_original = build_ocr_snapshot(data.ocr_original)
             saved = await self.refund_repository.save_item(self.session, refund_item)
             refund_request.total_requested_amount += data.requested_amount
             await self.session.flush()

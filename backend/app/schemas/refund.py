@@ -84,9 +84,20 @@ class RefundReceiptUploadDTO(CamelModel):
     receipt_file_path: str = Field(min_length=1, max_length=512)
     receipt_original_filename: str = Field(min_length=1, max_length=255)
 
+# Valori letti dall'OCR nel modal "Single Receipt", inviati dal frontend insieme alla spesa.
+class OcrOriginalDTO(CamelModel):
+    category: ExpenseCategory | None = None
+    subtype: ExpenseSubtype | None = None
+    description: str | None = None
+    starts_at: NaiveDatetime | None = None
+    ends_at: NaiveDatetime | None = None
+    requested_amount: Decimal | None = None
+    itinerary_from: str | None = None
+    itinerary_to: str | None = None
 
 class RefundItemCreateDTO(RefundItemBase):
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
+    ocr_original: OcrOriginalDTO | None = None
 
 
 class RefundItemDTO(RefundItemBase):

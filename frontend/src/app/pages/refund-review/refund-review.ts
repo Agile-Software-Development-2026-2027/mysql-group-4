@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { DatePipe, DecimalPipe, Location, NgTemplateOutlet } from '@angular/common';
+import { DatePipe, DecimalPipe, Location, NgTemplateOutlet, formatDate } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Topbar } from '../../components/topbar/topbar';
 import { ExpenseCategory, RefundApprovePayload, RefundItemDTO, RefundReviewDTO, RefundStatus } from '../../core/models';
@@ -24,6 +24,17 @@ export class RefundReview {
 
   readonly ExpenseCategory = ExpenseCategory;
   readonly skeletonRows = [1, 2, 3];
+
+    // Etichette dei campi che l'utente può aver corretto rispetto all'OCR.
+  readonly fieldLabels: Record<string, string> = {
+    category: 'Category', subtype: 'Type', description: 'Description', starts_at: 'Date',
+    ends_at: 'End date', requested_amount: 'Amount', itinerary_from: 'From', itinerary_to: 'To',
+  };
+  // Nome del campo nel backend -> nome nel DTO del frontend.
+  private readonly fieldKeys: Record<string, keyof RefundItemDTO> = {
+    category: 'category', subtype: 'subtype', description: 'description', starts_at: 'startsAt',
+    ends_at: 'endsAt', requested_amount: 'requestedAmount', itinerary_from: 'itineraryFrom', itinerary_to: 'itineraryTo',
+  };
 
   readonly refund = signal<RefundReviewDTO | null>(null);
   readonly loadError = signal(false);
@@ -61,6 +72,10 @@ export class RefundReview {
     const refund = this.refund();
     return !!refund && this.totalRequested() > Number(refund.mission.estimatedCost);
   });
+
+  readonly editedCount = computed(() =>
+    (this.refund()?.items ?? []).filter((item) => this.editedList(item).length > 0).length
+  );
 
   isNegative(item: RefundItemDTO): boolean {
     return (this.refundableAmounts()[item.id] ?? 0) < 0;
@@ -251,5 +266,29 @@ export class RefundReview {
     if (!value) return '—';
     const text = value.replace(/_/g, ' ').toLowerCase();
     return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+    // True se l'utente ha modificato almeno uno dei campi indicati rispetto a quanto letto dall'OCR.
+  isEdited(item: RefundItemDTO, ...fields: string[]): boolean {
+    return fields.some((field) => field in (item.editedFields ?? {}));
+  }
+
+  // Campi modificati: [campo, valore letto dall'AI].
+  editedList(item: RefundItemDTO): [string, string | null][] {
+    return Object.entries(item.editedFields ?? {});
+  }
+
+  // Valore attuale di un campo tracciato.
+  currentValue(item: RefundItemDTO, field: string): string | null {
+    const value = item[this.fieldKeys[field]];
+    return value == null ? null : String(value);
+  }
+
+  // Formatta un valore (originale o attuale) in base al tipo di campo.
+  formatValue(field: string, value: string | null): string {
+    if (value === null || value === '') return '—';
+    if (field === 'requested_amount') return `${Number(value).toFixed(2)} EUR`;
+    if (field === 'starts_at' || field === 'ends_at') return formatDate(value, 'dd/MM/yyyy HH:mm', 'en-US');
+    if (field === 'category' || field === 'subtype') return this.humanize(value);
+    return value;
   }
 }
