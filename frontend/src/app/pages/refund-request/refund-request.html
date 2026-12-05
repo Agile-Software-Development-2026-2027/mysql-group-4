@@ -350,6 +350,17 @@
                 {{ receiptPreview()?.filename ?? item.receiptOriginalFilename }}
               </span>
                 @if (isDraft()) {
+                  @if (receiptPreview()) {
+                    <button class="btn btn--outline btn--sm autofill-btn" type="button" (click)="rerunEditAutofill()"
+                            [class.is-highlighted]="isEditAutofillOutdated()" [disabled]="isEditAutofilling()"
+                            title="Read the receipt again with AI and replace the detected field values">
+                      @if (isEditAutofilling()) {
+                        <span class="autofill-btn__spinner" aria-hidden="true"></span> Running…
+                      } @else {
+                        Re-run autofill
+                      }
+                    </button>
+                  }
                   <button class="btn btn--outline btn--sm" type="button" (click)="replaceInput.click()">Replace</button>
                 }
                 <input #replaceInput type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" hidden
@@ -366,7 +377,7 @@
               <div class="pane-status pane-status--error">Unable to load the receipt file from storage.</div>
             } @else if (receiptPreview(); as preview) {
               <app-receipt-viewer class="file-viewer" [src]="preview.fileURL" [kind]="preview.isPdf ? 'pdf' : 'image'"
-                                  [alt]="preview.filename" />
+                                  [alt]="preview.filename" [(rotation)]="receiptRotation" />
             } @else {
               <div class="pane-status pane-status--empty">
                 <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
@@ -383,6 +394,16 @@
           </section>
 
           <form class="form-pane" [formGroup]="editForm" (ngSubmit)="saveItemChanges()">
+            @if (isEditAutofilling()) {
+              <div class="autofill-alert" role="status">
+                ✨ <strong>AI Auto-Fill:</strong> Scanning receipt text and detecting expense details...
+              </div>
+            } @else if (isEditAutofillOutdated()) {
+              <div class="autofill-alert autofill-alert--action" role="status">
+                <span>The receipt was rotated after the autofill. Re-run it to read the receipt upright.</span>
+                <button class="btn btn--outline btn--sm" type="button" (click)="rerunEditAutofill()">Re-run autofill</button>
+              </div>
+            }
             <div class="detail-grid">
               <div class="form-group">
                 <label for="editCategory">Expense Category *</label>
@@ -539,7 +560,7 @@
                   [disabled]="isSaving()">{{ isDraft() ? 'Cancel' : 'Close' }}</button>
           @if (isDraft()) {
             <button class="btn" type="button" (click)="saveItemChanges()"
-                    [disabled]="editForm.invalid || isSaving() || !isEditDateOkForSave() || isEditConverting() || isEditEuroAmountOverLimit() || (editForeignCurrency() !== 'EUR' && editEuroEquivalent() == null)">
+                    [disabled]="editForm.invalid || isSaving() || isEditAutofilling() || !isEditDateOkForSave() || isEditConverting() || isEditEuroAmountOverLimit() || (editForeignCurrency() !== 'EUR' && editEuroEquivalent() == null)">
               {{ isSaving() ? 'Saving...' : 'Save Changes' }}
             </button>
           }

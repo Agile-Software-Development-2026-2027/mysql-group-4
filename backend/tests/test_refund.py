@@ -2107,3 +2107,239 @@ async def test_quick_upload_receipt_exceeds_estimated_cost_cleans_up_minio(
 
     refund = (await db_session.execute(select(RefundRequest).where(RefundRequest.id == refund_id))).scalar_one()
     assert refund.total_requested_amount == Decimal("0.00")
+
+
+from app.services.receipt_rotation import rotate_image_bytes, rotate_pdf_bytes
+
+
+def _make_pdf_bytes(pages: int = 1) -> bytes:
+    writer = pypdf.PdfWriter()
+    for _ in range(pages):
+        writer.add_blank_page(width=200, height=100)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def _minio_object(content: bytes, content_type: str) -> MagicMock:
+    response = MagicMock()
+    response.read.return_value = content
+    response.headers = {"Content-Type": content_type}
+    return response
+
+
+def _uploaded_bytes(mock_minio: MagicMock) -> bytes:
+    return mock_minio.put_object.call_args.kwargs["data"].getvalue()
+
+
+def test_rotate_image_bytes_turns_clockwise_and_keeps_format():
+    img = Image.new("RGB", (200, 100), "white")
+    img.putpixel((0, 0), (255, 0, 0))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+
+    rotated = Image.open(io.BytesIO(rotate_image_bytes(buf.getvalue(), 90)))
+    assert rotated.format == "PNG"
+    assert rotated.size == (100, 200)
+    assert rotated.getpixel((99, 0)) == (255, 0, 0)
+
+
+def test_rotate_pdf_bytes_sets_and_normalizes_page_rotation():
+    rotated = rotate_pdf_bytes(_make_pdf_bytes(pages=2), 90)
+    assert [page.rotation for page in pypdf.PdfReader(io.BytesIO(rotated)).pages] == [90, 90]
+
+    back = rotate_pdf_bytes(rotated, 270)
+    assert [page.rotation for page in pypdf.PdfReader(io.BytesIO(back)).pages] == [0, 0]
+
+
+def test_rotate_rejects_non_quarter_turns():
+    with pytest.raises(ValueError):
+        rotate_pdf_bytes(_make_pdf_bytes(), 45)
+
+
+def test_refund_item_create_dto_rejects_invalid_rotation():
+    payload = make_valid_transport_item_payload()
+    with pytest.raises(ValidationError):
+        RefundItemCreateDTO.model_validate({**payload, "receiptRotation": 45})
+
+
+@pytest.mark.asyncio
+async def test_create_refund_item_with_rotation_stores_rotated_copy(client: AsyncClient, db_session: AsyncSession, requester: User):
+    mission = await create_mission(db_session, requester.id, ended=True)
+    refund_id = (await client.post("/api/v1/refunds", json={"missionId": str(mission.id)})).json()["id"]
+    original_path = f"refunds/{refund_id}/receipts/abc_ticket.pdf"
+    payload = {
+        **make_valid_transport_item_payload(),
+        "receiptFilePath": original_path,
+        "receiptOriginalFilename": "ticket.pdf",
+        "receiptRotation": 90,
+    }
+
+    with patch("app.services.refund_service.minio_client") as mock_minio:
+        mock_minio.get_object.return_value = _minio_object(_make_pdf_bytes(), "application/pdf")
+        response = await client.post(f"/api/v1/refunds/{refund_id}/items", json=payload)
+
+    assert response.status_code == 201
+    new_path = response.json()["receiptFilePath"]
+    assert new_path != original_path
+    assert new_path.startswith(f"refunds/{refund_id}/receipts/") and new_path.endswith("_ticket.pdf")
+    assert pypdf.PdfReader(io.BytesIO(_uploaded_bytes(mock_minio))).pages[0].rotation == 90
+    assert mock_minio.put_object.call_args.kwargs["content_type"] == "application/pdf"
+    mock_minio.remove_object.assert_called_once()
+    assert mock_minio.remove_object.call_args.kwargs["object_name"] == original_path
+
+
+@pytest.mark.asyncio
+async def test_create_refund_item_without_rotation_does_not_touch_storage(client: AsyncClient, db_session: AsyncSession, requester: User):
+    mission = await create_mission(db_session, requester.id, ended=True)
+    refund_id = (await client.post("/api/v1/refunds", json={"missionId": str(mission.id)})).json()["id"]
+
+    with patch("app.services.refund_service.minio_client") as mock_minio:
+        response = await client.post(f"/api/v1/refunds/{refund_id}/items", json=make_valid_transport_item_payload())
+
+    assert response.status_code == 201
+    assert response.json()["receiptFilePath"] == "refunds/123/receipts/test_rec.pdf"
+    mock_minio.get_object.assert_not_called()
+    mock_minio.put_object.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_create_refund_item_rotation_rejects_foreign_receipt_path(client: AsyncClient, db_session: AsyncSession, requester: User):
+    mission = await create_mission(db_session, requester.id, ended=True)
+    refund_id = (await client.post("/api/v1/refunds", json={"missionId": str(mission.id)})).json()["id"]
+    payload = {
+        **make_valid_transport_item_payload(),
+        "receiptFilePath": f"refunds/{uuid4()}/receipts/abc_ticket.pdf",
+        "receiptRotation": 180,
+    }
+
+    with patch("app.services.refund_service.minio_client") as mock_minio:
+        response = await client.post(f"/api/v1/refunds/{refund_id}/items", json=payload)
+
+    assert response.status_code == 400
+    mock_minio.get_object.assert_not_called()
+    mock_minio.put_object.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_update_refund_item_with_rotation_replaces_receipt(client: AsyncClient, db_session: AsyncSession, requester: User):
+    mission = await create_mission(db_session, requester.id, ended=True)
+    refund_id = UUID((await client.post("/api/v1/refunds", json={"missionId": str(mission.id)})).json()["id"])
+    old_path = f"refunds/{refund_id}/receipts/abc_photo.png"
+    item = _make_test_item(refund_id, requester.id, receipt_file_path=old_path, receipt_original_filename="photo.png")
+    db_session.add(item)
+    await db_session.commit()
+
+    png = io.BytesIO()
+    Image.new("RGB", (200, 100), "white").save(png, format="PNG")
+    with patch("app.services.refund_service.minio_client") as mock_minio:
+        mock_minio.get_object.return_value = _minio_object(png.getvalue(), "image/png")
+        response = await client.patch(
+            f"/api/v1/refunds/{refund_id}/items/{item.id}",
+            json={"description": "Ruotato", "receiptRotation": 270},
+        )
+
+    assert response.status_code == 200
+    new_path = response.json()["receiptFilePath"]
+    assert new_path != old_path and new_path.endswith("_photo.png")
+    assert Image.open(io.BytesIO(_uploaded_bytes(mock_minio))).size == (100, 200)
+    mock_minio.remove_object.assert_called_once()
+    assert mock_minio.remove_object.call_args.kwargs["object_name"] == old_path
+
+
+@pytest.mark.asyncio
+async def test_update_refund_item_rotating_replacement_removes_both_unrotated_files(
+    client: AsyncClient, db_session: AsyncSession, requester: User
+):
+    mission = await create_mission(db_session, requester.id, ended=True)
+    refund_id = UUID((await client.post("/api/v1/refunds", json={"missionId": str(mission.id)})).json()["id"])
+    old_path = f"refunds/{refund_id}/receipts/abc_old.pdf"
+    replacement_path = f"refunds/{refund_id}/receipts/def_new.pdf"
+    item = _make_test_item(refund_id, requester.id, receipt_file_path=old_path)
+    db_session.add(item)
+    await db_session.commit()
+
+    with patch("app.services.refund_service.minio_client") as mock_minio:
+        mock_minio.get_object.return_value = _minio_object(_make_pdf_bytes(), "application/pdf")
+        response = await client.patch(
+            f"/api/v1/refunds/{refund_id}/items/{item.id}",
+            json={"receiptFilePath": replacement_path, "receiptOriginalFilename": "new.pdf", "receiptRotation": 90},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["receiptFilePath"] not in (old_path, replacement_path)
+    removed = {c.kwargs["object_name"] for c in mock_minio.remove_object.call_args_list}
+    assert removed == {old_path, replacement_path}
+
+
+@pytest.mark.asyncio
+async def test_update_refund_item_rotation_failure_keeps_original(client: AsyncClient, db_session: AsyncSession, requester: User):
+    mission = await create_mission(db_session, requester.id, ended=True)
+    refund_id = UUID((await client.post("/api/v1/refunds", json={"missionId": str(mission.id)})).json()["id"])
+    old_path = f"refunds/{refund_id}/receipts/abc_broken.pdf"
+    item = _make_test_item(refund_id, requester.id, receipt_file_path=old_path, description="Prima")
+    db_session.add(item)
+    await db_session.commit()
+
+    with patch("app.services.refund_service.minio_client") as mock_minio:
+        mock_minio.get_object.return_value = _minio_object(b"not a pdf", "application/pdf")
+        response = await client.patch(
+            f"/api/v1/refunds/{refund_id}/items/{item.id}",
+            json={"description": "Dopo", "receiptRotation": 90},
+        )
+
+    assert response.status_code == 400
+    mock_minio.put_object.assert_not_called()
+    mock_minio.remove_object.assert_not_called()
+    await db_session.refresh(item)
+    assert item.receipt_file_path == old_path
+    assert item.description == "Prima"
+
+
+@pytest.mark.asyncio
+async def test_quick_upload_receipt_applies_rotation(client: AsyncClient, db_session: AsyncSession, requester: User):
+    mission = await create_mission(db_session, requester.id, started=True, ended=False)
+    refund_id = UUID((await client.post("/api/v1/refunds", json={"missionId": str(mission.id)})).json()["id"])
+    ollama_output = {"category": "OTHER", "amount": 10, "currency": "EUR", "starts_at": "2026-11-20T13:00"}
+
+    with (
+        patch("app.services.refund_service.minio_client") as mock_minio,
+        patch("app.services.receipt_ai_service.ReceiptAIService._sync_ocr", return_value=("OCR", ["OCR"], 0.9)) as mock_ocr,
+        patch("app.services.receipt_ai_service.ReceiptAIService._query_ollama", new=AsyncMock(return_value=ollama_output)),
+    ):
+        files = {"file": ("receipt.jpg", io.BytesIO(_make_jpeg_bytes(200, 120)), "image/jpeg")}
+        response = await client.post(
+            f"/api/v1/refunds/{refund_id}/receipts/quick-upload", files=files, data={"rotation": "90"}
+        )
+
+    assert response.status_code == 201
+    assert Image.open(io.BytesIO(_uploaded_bytes(mock_minio))).size == (120, 200)
+    assert Image.open(io.BytesIO(mock_ocr.call_args.args[0])).size == (120, 200)
+
+
+@pytest.mark.asyncio
+async def test_extract_receipt_rotation_validation_and_applied_to_ocr(
+    client: AsyncClient, db_session: AsyncSession, requester: User
+):
+    mission = await create_mission(db_session, requester.id, started=True, ended=False)
+    refund_id = UUID((await client.post("/api/v1/refunds", json={"missionId": str(mission.id)})).json()["id"])
+
+    bad = await client.post(
+        f"/api/v1/refunds/{refund_id}/receipts/extract",
+        files={"file": ("r.jpg", io.BytesIO(_make_jpeg_bytes()), "image/jpeg")},
+        data={"rotation": "45"},
+    )
+    assert bad.status_code == 422
+
+    with (
+        patch("app.services.receipt_ai_service.ReceiptAIService._sync_ocr", return_value=("OCR", ["OCR"], 0.9)) as mock_ocr,
+        patch("app.services.receipt_ai_service.ReceiptAIService._query_ollama", new=AsyncMock(return_value={})),
+    ):
+        response = await client.post(
+            f"/api/v1/refunds/{refund_id}/receipts/extract",
+            files={"file": ("r.jpg", io.BytesIO(_make_jpeg_bytes(200, 120)), "image/jpeg")},
+            data={"rotation": "270"},
+        )
+
+    assert response.status_code == 200
+    assert Image.open(io.BytesIO(mock_ocr.call_args.args[0])).size == (120, 200)

@@ -54,6 +54,7 @@ from app.schemas.refund import (
 from app.services.currency_service import CurrencyConversionService
 from app.services.fund_service import FundService
 from app.services.receipt_ai_service import ReceiptAIService
+from app.services.receipt_rotation import rotate_receipt_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -318,20 +319,36 @@ class RefundService:
                 refund_request, refund_request.total_requested_amount + data.requested_amount
             )
 
-            refund_item = RefundItem(
-                **data.model_dump(exclude={"ocr_original"}),
-                refund_request_id=refund_request_id,
-                created_by=user.id,
-                updated_by=user.id,
-            )
-            # Se la spesa arriva dal modal con OCR, salviamo cosa aveva letto l'AI.
-            if data.ocr_original is not None:
-                refund_item.ocr_original = build_ocr_snapshot(data.ocr_original)
-            saved = await self.refund_repository.save_item(self.session, refund_item)
-            refund_request.total_requested_amount += data.requested_amount
-            await self.session.flush()
+            fields = data.model_dump(exclude={"receipt_rotation", "ocr_original"})
+            rotated_path: str | None = None
+            try:
+                if data.receipt_rotation:
+                    rotated_path = await self._store_rotated_receipt_copy(
+                        refund_request_id, data.receipt_file_path, data.receipt_rotation
+                    )
+                    fields["receipt_file_path"] = rotated_path
 
-            return RefundItemDTO.model_validate(saved)
+                refund_item = RefundItem(
+                    **fields,
+                    refund_request_id=refund_request_id,
+                    created_by=user.id,
+                    updated_by=user.id,
+                )
+                # Se la spesa arriva dal modal con OCR, salviamo cosa aveva letto l'AI.
+                if data.ocr_original is not None:
+                    refund_item.ocr_original = build_ocr_snapshot(data.ocr_original)
+                saved = await self.refund_repository.save_item(self.session, refund_item)
+                refund_request.total_requested_amount += data.requested_amount
+                await self.session.flush()
+                result = RefundItemDTO.model_validate(saved)
+            except BaseException:
+                if rotated_path:
+                    await self._cleanup_minio_objects([rotated_path])
+                raise
+
+        if rotated_path:
+            await self._cleanup_minio_objects([data.receipt_file_path])
+        return result
 
     async def get_unseen_notifications(self, user: User) -> list[RefundNotificationDTO]:
         refunds = await self.refund_repository.find_unseen_approved_for_requester(
@@ -432,7 +449,7 @@ class RefundService:
             if not item:
                 raise ResourceNotFoundError("RefundItem", item_id)
 
-            updates = data.model_dump(exclude_unset=True)
+            updates = data.model_dump(exclude_unset=True, exclude={"receipt_rotation"})
             old_amount = item.requested_amount
             old_receipt_path = item.receipt_file_path
             for field, value in updates.items():
@@ -445,22 +462,62 @@ class RefundService:
                 await self._ensure_within_estimate(refund_request, new_total)
                 refund_request.total_requested_amount = new_total
 
-            await self.session.flush()
-            await self.session.refresh(item)
-            result = RefundItemDTO.model_validate(item)
-
-        if old_receipt_path and old_receipt_path != result.receipt_file_path:
+            unrotated_path = item.receipt_file_path
+            rotated_path: str | None = None
             try:
-                await anyio.to_thread.run_sync(
-                    lambda: minio_client.remove_object(
-                        bucket_name=settings.MINIO_BUCKET_NAME,
-                        object_name=old_receipt_path,
+                if data.receipt_rotation and unrotated_path:
+                    rotated_path = await self._store_rotated_receipt_copy(
+                        refund_request_id, unrotated_path, data.receipt_rotation
                     )
-                )
-            except Exception as e:
-                logger.warning("Could not delete replaced receipt file from MinIO: %s", e)
+                    item.receipt_file_path = rotated_path
+
+                await self.session.flush()
+                await self.session.refresh(item)
+                result = RefundItemDTO.model_validate(item)
+            except BaseException:
+                if rotated_path:
+                    await self._cleanup_minio_objects([rotated_path])
+                raise
+
+        stale_paths = {old_receipt_path, unrotated_path} - {result.receipt_file_path, None}
+        await self._cleanup_minio_objects(list(stale_paths))
 
         return result
+
+    async def _store_rotated_receipt_copy(self, refund_request_id: UUID, object_path: str, rotation: int) -> str:
+        if not object_path.startswith(f"refunds/{refund_request_id}/receipts/"):
+            raise RefundItemCreateError("The receipt file does not belong to this refund request.")
+
+        try:
+            response = await anyio.to_thread.run_sync(
+                lambda: minio_client.get_object(settings.MINIO_BUCKET_NAME, object_path)
+            )
+            try:
+                content = response.read()
+                content_type = response.headers.get("Content-Type") or "application/octet-stream"
+            finally:
+                response.close()
+                response.release_conn()
+        except S3Error:
+            raise RefundItemCreateError("The receipt file could not be found in storage.")
+
+        is_pdf = content_type == "application/pdf" or object_path.lower().endswith(".pdf")
+        try:
+            rotated = await anyio.to_thread.run_sync(
+                lambda: rotate_receipt_bytes(content, rotation, is_pdf=is_pdf)
+            )
+        except Exception as exc:
+            logger.warning("Could not rotate receipt %s: %s", object_path, exc)
+            raise RefundItemCreateError("The receipt file could not be rotated.")
+
+        filename = object_path.rsplit("/", 1)[-1].split("_", 1)[-1]
+        upload = await self._upload_receipt_bytes(
+            refund_request_id=refund_request_id,
+            content=rotated,
+            filename=filename,
+            content_type=content_type,
+        )
+        return upload.receipt_file_path
 
     async def delete_refund_item(
         self,
@@ -762,7 +819,7 @@ class RefundService:
         reader = pypdf.PdfReader(io.BytesIO(data))
         return len(reader.pages)
 
-    async def process_single_receipt(self,refund_request_id: UUID, file: UploadFile, user: User,currency_service: CurrencyConversionService,receipt_ai_service: ReceiptAIService) -> RefundItemDTO:
+    async def process_single_receipt(self,refund_request_id: UUID, file: UploadFile, user: User,currency_service: CurrencyConversionService,receipt_ai_service: ReceiptAIService, rotation: int = 0) -> RefundItemDTO:
         content_type = (file.content_type or "").lower()
         raw_filename = Path(file.filename).name if file.filename else ""
         is_pdf = content_type == "application/pdf" or raw_filename.lower().endswith(".pdf")
@@ -803,6 +860,15 @@ class RefundService:
             except Exception as exc:
                 logger.warning("Invalid or corrupted image during single receipt upload: %s", exc)
                 raise RefundItemCreateError("Uploaded image file is corrupted or unreadable.")
+
+        if rotation % 360:
+            try:
+                raw_bytes = await anyio.to_thread.run_sync(
+                    lambda: rotate_receipt_bytes(raw_bytes, rotation, is_pdf=is_pdf)
+                )
+            except Exception as exc:
+                logger.warning("Could not rotate single receipt upload: %s", exc)
+                raise RefundItemCreateError("The receipt file could not be rotated.")
 
         mission = await self.mission_repository.find_by_id(refund_request.mission_id)
         destination = mission.destination if mission else None

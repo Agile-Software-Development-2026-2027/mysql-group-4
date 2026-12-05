@@ -70,9 +70,20 @@
                   ({{ ((selectedFile()?.size ?? 0) / 1024) | number:'1.1-1' }} KB)
                 </span>
               </div>
-              <button class="btn btn--outline btn--sm" type="button" (click)="removeReceipt()">
-                Replace
-              </button>
+              <div class="preview-meta__actions">
+                <button class="btn btn--outline btn--sm autofill-btn" type="button" (click)="rerunAutofill()"
+                  [class.is-highlighted]="isAutofillOutdated()" [disabled]="isExtractingOcr()"
+                  title="Read the receipt again with AI and replace the field values">
+                  @if (isExtractingOcr()) {
+                    <span class="autofill-btn__spinner" aria-hidden="true"></span> Running…
+                  } @else {
+                    Re-run autofill
+                  }
+                </button>
+                <button class="btn btn--outline btn--sm" type="button" (click)="removeReceipt()">
+                  Replace
+                </button>
+              </div>
             </div>
 
             @if (isUploading()) {
@@ -83,9 +94,9 @@
                 </div>
               </div>
             } @else if (isPdf() && pdfFileUrl()) {
-              <app-receipt-viewer [src]="pdfFileUrl()!" kind="pdf" />
+              <app-receipt-viewer [src]="pdfFileUrl()!" kind="pdf" [(rotation)]="receiptRotation" />
             } @else if (!isPdf() && previewUrl()) {
-              <app-receipt-viewer [src]="previewUrl()!" kind="image" />
+              <app-receipt-viewer [src]="previewUrl()!" kind="image" [(rotation)]="receiptRotation" />
             }
           </div>
         }
@@ -102,6 +113,12 @@
         @if (isExtractingOcr()) {
           <div class="ocr-conversion-banner" role="status">
             ✨ <strong>AI Auto-Fill:</strong> Scanning receipt text and detecting expense details...
+          </div>
+        }
+        @if (isAutofillOutdated()) {
+          <div class="autofill-outdated-alert" role="status">
+            <span>The receipt was rotated after the autofill. Re-run it to read the receipt upright.</span>
+            <button class="btn btn--outline btn--sm" type="button" (click)="rerunAutofill()">Re-run autofill</button>
           </div>
         }
         @if (isOcrPrefilled()) {

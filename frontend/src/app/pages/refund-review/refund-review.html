@@ -338,16 +338,6 @@
         <button class="btn btn--outline btn--sm" type="button" (click)="closeReceipt()">Close</button>
       </div>
     </div>
-    @if (receipt.isPdf) {
-      <app-receipt-viewer [src]="receipt.fileURL" kind="pdf" />
-    } @else {
-      <img
-        [src]="receipt.url"
-        [alt]="receipt.filename"
-        [class.is-zoomed]="zoomed()"
-        [title]="zoomed() ? 'Click to fit' : 'Click to zoom'"
-        (click)="zoomed.set(!zoomed())"
-      />
-    }
+    <app-receipt-viewer [src]="receipt.fileURL" [kind]="receipt.isPdf ? 'pdf' : 'image'" [alt]="receipt.filename" />
   </aside>
 }

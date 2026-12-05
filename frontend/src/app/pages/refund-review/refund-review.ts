@@ -4,7 +4,6 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Topbar } from '../../components/topbar/topbar';
 import { ExpenseCategory, RefundApprovePayload, RefundItemDTO, RefundReviewDTO, RefundStatus } from '../../core/models';
 import { RefundService } from '../../services/refund.service';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ToastService } from '../../services/toast.service';
 import { ReceiptViewer } from '../../components/receipt-viewer/receipt-viewer';
 
@@ -18,7 +17,6 @@ export class RefundReview {
   private route = inject(ActivatedRoute);
   private refundService = inject(RefundService);
   private toastService = inject(ToastService);
-  private sanitizer = inject(DomSanitizer);
   private location = inject(Location);
   private router = inject(Router);
 
@@ -43,9 +41,8 @@ export class RefundReview {
   readonly refundableAmounts = signal<Record<string, number>>({});
   readonly fullRefundIds = signal<Set<string>>(new Set());
   readonly notes = signal<Record<string, string>>({});
-  readonly receipt = signal<{ itemId: string; url: SafeResourceUrl; fileURL: string; isPdf: boolean; filename: string } | null>(null);
+  readonly receipt = signal<{ itemId: string; fileURL: string; isPdf: boolean; filename: string } | null>(null);
   readonly confirmOpen = signal(false);
-  readonly zoomed = signal(false);
 
   readonly isEditable = computed(() => this.refund()?.status === RefundStatus.SUBMITTED);
 
@@ -235,7 +232,6 @@ export class RefundReview {
         this.closeReceipt();
         this.receipt.set({
           itemId: item.id,
-          url: this.sanitizer.bypassSecurityTrustResourceUrl(fileURL),
           fileURL,
           isPdf: blob.type === 'application/pdf',
           filename: item.receiptOriginalFilename,
@@ -250,7 +246,6 @@ export class RefundReview {
   closeReceipt(): void {
     const receipt = this.receipt();
     if (receipt) URL.revokeObjectURL(receipt.fileURL);
-    this.zoomed.set(false);
     this.receipt.set(null);
   }
 

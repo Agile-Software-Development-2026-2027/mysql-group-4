@@ -93,9 +93,10 @@ export class RefundService {
     );
   }
 
-  extractReceipt(refundId: string, file: File): Observable<ReceiptAutocompleteDTO> {
+  extractReceipt(refundId: string, file: File, rotation = 0): Observable<ReceiptAutocompleteDTO> {
     const formData = new FormData();
     formData.append('file', file);
+    formData.append('rotation', String(rotation));
     return this.http.post<ReceiptAutocompleteDTO>(
       API_CONFIG.endpoints.refunds.extractReceipt(refundId),
       formData,
@@ -128,9 +129,10 @@ export class RefundService {
     );
   }
 
-  quickUploadReceipt(refundId: string, file: File): Observable<RefundItemDTO> {
+  quickUploadReceipt(refundId: string, file: File, rotation = 0): Observable<RefundItemDTO> {
     const formData = new FormData();
     formData.append('file', file);
+    formData.append('rotation', String(rotation));
     return this.http.post<RefundItemDTO>(
       API_CONFIG.endpoints.refunds.quickUploadReceipt(refundId),
       formData,
