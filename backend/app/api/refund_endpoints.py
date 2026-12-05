@@ -225,6 +225,7 @@ async def extract_receipt_fields(
     currency_service: CurrencyServiceDependency,
     receipt_ai_service: ReceiptAIServiceDependency,
     file: UploadFile = File(...),
+    rotation: int = Form(0, ge=0, le=270, multiple_of=90),
 ) -> ReceiptAutocompleteDTO:
     refund_request = await refund_service.get_refund_request_by_id(refund_id, user)
     mission = await refund_service.mission_repository.find_by_id(refund_request.mission_id)
@@ -234,6 +235,7 @@ async def extract_receipt_fields(
         file=file,
         hint_currency=hint_currency,
         hint_country=destination,
+        rotation=rotation,
     )
 
 
@@ -288,11 +290,12 @@ async def batch_process_receipts(
 
 
 @refund_router.post("/{refund_id}/receipts/quick-upload",response_model=RefundItemDTO,status_code=status.HTTP_201_CREATED,summary="Upload a single receipt, run OCR/AI extraction, and create a draft item pending review")
-async def quick_upload_receipt(refund_id: UUID,user: CurrentUser,refund_service: RefundServiceDependency,currency_service: CurrencyServiceDependency,receipt_ai_service: ReceiptAIServiceDependency,file: UploadFile = File(...)) -> RefundItemDTO:
+async def quick_upload_receipt(refund_id: UUID,user: CurrentUser,refund_service: RefundServiceDependency,currency_service: CurrencyServiceDependency,receipt_ai_service: ReceiptAIServiceDependency,file: UploadFile = File(...),rotation: int = Form(0, ge=0, le=270, multiple_of=90)) -> RefundItemDTO:
     return await refund_service.process_single_receipt(
         refund_request_id=refund_id,
         file=file,
         user=user,
         currency_service=currency_service,
         receipt_ai_service=receipt_ai_service,
+        rotation=rotation,
     )

@@ -117,6 +117,7 @@ export interface RefundItemCreatePayload {
   receiptFilePath: string;
   receiptOriginalFilename: string;
   description: string;
+  receiptRotation?: number;
 }
 
 export interface RefundItemFilterPayload {
@@ -137,6 +138,7 @@ export interface RefundItemUpdatePayload {
   receiptFilePath?: string | null;
   receiptOriginalFilename?: string | null;
   description?: string;
+  receiptRotation?: number;
 }
 
 export interface RefundFilterPayload {
