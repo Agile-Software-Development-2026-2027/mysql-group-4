@@ -95,10 +95,14 @@
               <div class="refund-row__cost tabular">
                 @if (row.status === 'pending') {
                   <span class="refund-row__cost-label">Requested</span>
-                  <strong>€ {{ row.refund.totalRequested | number:'1.2-2' }}</strong>
+                  @if (row.refund.totalRequested | favouriteMoney | async; as requested) {
+                    <strong>{{ requested.symbol }} {{ requested.amount | number:'1.2-2' }}</strong>
+                  }
                 } @else {
                   <span class="refund-row__cost-label">Reimbursed</span>
-                  <strong class="is-reimbursed">€ {{ row.refund.totalReimbursed | number:'1.2-2' }}</strong>
+                  @if (row.refund.totalReimbursed | favouriteMoney | async; as reimbursed) {
+                    <strong class="is-reimbursed">{{ reimbursed.symbol }} {{ reimbursed.amount | number:'1.2-2' }}</strong>
+                  }
                 }
               </div>
               <span class="refund-row__arrow" aria-hidden="true">→</span>

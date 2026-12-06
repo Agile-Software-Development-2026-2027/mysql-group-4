@@ -47,14 +47,16 @@
   </header>
 
   @if (refund(); as refund) {
-    @if (exceedsEstimatedCost()) {
-      <div class="alert alert--warning" role="status">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-          <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
-        </svg>
-        The requested total exceeds the estimated cost declared in the mission authorization.
-      </div>
+    @if (totalRequestedInEur() | async; as totalRequestedEur) {
+      @if (exceedsEstimatedCost(totalRequestedEur, refund.mission.estimatedCost)) {
+        <div class="alert alert--warning" role="status">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+          The requested total exceeds the estimated cost declared in the mission authorization.
+        </div>
+      }
     }
 
     <section class="card summary-card" aria-label="Request summary">
@@ -85,15 +87,21 @@
       <div class="totals">
         <div class="total">
           <span class="total__label">Estimated cost</span>
-          <strong class="total__value">€ {{ refund.mission.estimatedCost | number:'1.2-2' }}</strong>
+          @if (refund.mission.estimatedCost | favouriteMoney | async; as estimated) {
+            <strong class="total__value">{{ estimated.symbol }} {{ estimated.amount | number:'1.2-2' }}</strong>
+          }
         </div>
         <div class="total">
           <span class="total__label">Total requested</span>
-          <strong class="total__value">€ {{ totalRequested() | number:'1.2-2' }}</strong>
+          @if (totalRequestedInFavourite() | async; as requested) {
+            <strong class="total__value">{{ requested.symbol }} {{ requested.amount | number:'1.2-2' }}</strong>
+          }
         </div>
         <div class="total total--highlight">
           <span class="total__label">Total refund</span>
-          <strong class="total__value">€ {{ totalRefund() | number:'1.2-2' }}</strong>
+          @if (totalRefundInFavourite() | async; as reimbursed) {
+            <strong class="total__value">{{ reimbursed.symbol }} {{ reimbursed.amount | number:'1.2-2' }}</strong>
+          }
         </div>
       </div>
     </section>
@@ -167,11 +175,17 @@
                     <span class="date-cell__end">→ {{ item.endsAt | date:(item.category === 'TRANSPORT' ? 'dd/MM/yyyy HH:mm' : 'dd/MM/yyyy') }}</span>
                   }
                 </td>
-                <td class="num" data-label="Requested">{{ item.requestedAmount | number:'1.2-2' }} {{ item.currency }}</td>
+                <td class="num" data-label="Requested">
+                  @if (item.requestedAmount | favouriteMoney:item.currency | async; as requested) {
+                    {{ requested.symbol }} {{ requested.amount | number:'1.2-2' }}
+                  }
+                </td>
                 <td class="num refundable" data-label="Refundable"
                     [class.is-full]="isItemFullRefund(item.id)"
                     [class.is-zero]="!(refundableAmounts()[item.id])">
-                  {{ (refundableAmounts()[item.id] ?? 0) | number:'1.2-2' }} {{ item.currency }}
+                  @if ((refundableAmounts()[item.id] ?? 0) | favouriteMoney:item.currency | async; as refundable) {
+                    {{ refundable.symbol }} {{ refundable.amount | number:'1.2-2' }}
+                  }
                 </td>
                 <td class="chevron-cell">
                   <svg class="chevron" [class.is-open]="expandedId() === item.id" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -252,7 +266,9 @@
       <div class="card action-bar">
         <div class="action-bar__total">
           <span>Total refund</span>
-          <strong>€ {{ totalRefund() | number:'1.2-2' }}</strong>
+          @if (totalRefundInFavourite() | async; as reimbursed) {
+            <strong>{{ reimbursed.symbol }} {{ reimbursed.amount | number:'1.2-2' }}</strong>
+          }
         </div>
         <button class="btn" type="button" [disabled]="!canApprove()" (click)="confirmOpen.set(true)">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -267,8 +283,18 @@
       <div class="overlay is-open" (click)="confirmOpen.set(false)"></div>
       <div class="confirm-modal card" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
         <h3 id="confirm-title">Confirm refund approval</h3>
-        <div class="confirm-modal__row"><span>Total requested</span><strong>€ {{ totalRequested() | number:'1.2-2' }}</strong></div>
-        <div class="confirm-modal__row confirm-modal__row--highlight"><span>Total refund</span><strong>€ {{ totalRefund() | number:'1.2-2' }}</strong></div>
+        <div class="confirm-modal__row">
+          <span>Total requested</span>
+          @if (totalRequestedInFavourite() | async; as requested) {
+            <strong>{{ requested.symbol }} {{ requested.amount | number:'1.2-2' }}</strong>
+          }
+        </div>
+        <div class="confirm-modal__row confirm-modal__row--highlight">
+          <span>Total refund</span>
+          @if (totalRefundInFavourite() | async; as reimbursed) {
+            <strong>{{ reimbursed.symbol }} {{ reimbursed.amount | number:'1.2-2' }}</strong>
+          }
+        </div>
         <p class="confirm-modal__note">This action cannot be undone.</p>
         <div class="confirm-modal__actions">
           <button class="btn btn--outline" type="button" (click)="confirmOpen.set(false)">Cancel</button>

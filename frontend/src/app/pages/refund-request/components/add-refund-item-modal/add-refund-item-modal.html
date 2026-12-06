@@ -301,7 +301,7 @@
 
             @if (foreignCurrency() !== 'EUR') {
               <div class="form-group eur-group">
-                <label>Amount in EUR (auto-converted)</label>
+                <label>Converted amount (shown in favourite currency; saved in EUR)</label>
                 <div class="form-control eur-equivalent" role="status" aria-live="polite"
                      [class.is-invalid]="conversionError() || isEuroAmountOverLimit()">
                   @if (isConvertingCurrency()) {
@@ -310,7 +310,9 @@
                     <span class="eur-equivalent__err">Conversion failed</span>
                     <button type="button" class="eur-retry-btn" (click)="convertToEur()">Retry</button>
                   } @else if (euroEquivalent() != null) {
-                    <strong class="eur-equivalent__value">€ {{ euroEquivalent() | number:'1.2-2' }}</strong>
+                    @if (euroEquivalent() | favouriteMoney | async; as equivalent) {
+                      <strong class="eur-equivalent__value">{{ equivalent.symbol }} {{ equivalent.amount | number:'1.2-2' }}</strong>
+                    }
                     @if (conversionInfo(); as conv) {
                       <span class="eur-equivalent__rate">1 {{ conv.originalCurrency }} = {{ conv.rate }} EUR</span>
                     }

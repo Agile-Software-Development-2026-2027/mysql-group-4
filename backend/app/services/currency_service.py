@@ -142,12 +142,19 @@ class CurrencyConversionService:
         amount: Decimal,
         from_currency: str,
         to_currency: str,
-        issued_date: str,
     ) -> CurrencyConversionDTO | None:
         from_curr_code = from_currency.strip().upper()
         to_curr_code = to_currency.strip().upper()
+        if from_curr_code == to_curr_code:
+            return CurrencyConversionDTO(
+                original_currency=from_curr_code,
+                original_amount=amount,
+                converted_amount=amount,
+                rate=Decimal("1.0"),
+            )
+
         frankfurter_url = (
-            f"https://api.frankfurter.dev/v1/{issued_date}"
+            f"https://api.frankfurter.dev/v1/latest"
             f"?base={from_curr_code}&symbols={to_curr_code}"
         )
         try:

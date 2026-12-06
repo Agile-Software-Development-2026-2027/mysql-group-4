@@ -67,10 +67,14 @@
           <div class="total-block refund-hero__budget">
             <span class="meta-label">Requested / Estimated</span>
             <span class="total-value">
-              <strong class="total-value__requested">€ {{ totalRequested() | number:'1.2-2' }}</strong>
+              @if (totalRequested() | favouriteMoney | async; as requested) {
+                <strong class="total-value__requested">{{ requested.symbol }} {{ requested.amount | number:'1.2-2' }}</strong>
+              }
               @if (mission(); as m) {
                 <span class="total-value__sep"> / </span>
-                <strong class="total-value__estimated">€ {{ m.estimatedCost | number:'1.2-2' }}</strong>
+                @if (m.estimatedCost | favouriteMoney | async; as estimated) {
+                  <strong class="total-value__estimated">{{ estimated.symbol }} {{ estimated.amount | number:'1.2-2' }}</strong>
+                }
               }
               @if (exceedsEstimatedCost()) {
                 <button type="button" class="budget-alert-badge" role="status"
@@ -263,7 +267,11 @@
                         {{ item.startsAt | date:'dd/MM/yyyy' }}
                         @if (item.endsAt) { → {{ item.endsAt | date:'dd/MM/yyyy' }} }
                       </td>
-                      <td data-label="Amount" class="amount-cell">€ {{ item.requestedAmount | number:'1.2-2' }}</td>
+                      <td data-label="Amount" class="amount-cell">
+                        @if (item.requestedAmount | favouriteMoney | async; as amount) {
+                          {{ amount.symbol }} {{ amount.amount | number:'1.2-2' }}
+                        }
+                      </td>
                       @if (isDraft()) {
                         <td class="actions-cell" data-label="Actions">
                           <button type="button" class="row-action-btn" aria-label="Edit receipt" title="Edit receipt"
@@ -489,7 +497,7 @@
 
               @if (editForeignCurrency() !== 'EUR') {
                 <div class="form-group">
-                  <label>Amount in EUR (auto-converted)</label>
+                  <label>Converted amount (shown in favourite currency; saved in EUR)</label>
                   <div class="form-control eur-equivalent" role="status" aria-live="polite"
                        [class.is-invalid]="editConversionError() || isEditEuroAmountOverLimit()">
                     @if (isEditConverting()) {
@@ -498,7 +506,9 @@
                       <span class="eur-equivalent__err">Conversion failed</span>
                       <button type="button" class="eur-retry-btn" (click)="convertEditToEur()">Retry</button>
                     } @else if (editEuroEquivalent() != null) {
-                      <strong class="eur-equivalent__value">€ {{ editEuroEquivalent() | number:'1.2-2' }}</strong>
+                      @if (editEuroEquivalent() | favouriteMoney | async; as equivalent) {
+                        <strong class="eur-equivalent__value">{{ equivalent.symbol }} {{ equivalent.amount | number:'1.2-2' }}</strong>
+                      }
                       @if (editConversionInfo(); as conv) {
                         <span class="eur-equivalent__rate">1 {{ conv.originalCurrency }} = {{ conv.rate }} EUR</span>
                       }
@@ -604,7 +614,11 @@
         </header>
         <div class="modal-body">
           <p>Receipts: <strong>{{ items().length }}</strong></p>
-          <p>Total requested: <strong>€ {{ totalRequested() | number:'1.2-2' }}</strong></p>
+          <p>Total requested:
+            @if (totalRequested() | favouriteMoney | async; as requested) {
+              <strong>{{ requested.symbol }} {{ requested.amount | number:'1.2-2' }}</strong>
+            }
+          </p>
           <p>Once submitted, you will no longer be able to edit it.</p>
         </div>
         <footer class="modal-footer">

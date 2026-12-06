@@ -10,11 +10,12 @@ import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
 import { FundDTO, MissionDTO, RefundRequestDTO, RefundStatus } from '../../core/models';
 import { Topbar } from '../../components/topbar/topbar';
+import { FavouriteMoneyPipe } from '../../pipes/favourite-money.pipe';
 
 @Component({
   selector: 'app-mission-review',
   standalone: true,
-  imports: [CommonModule, RouterLink, Topbar],
+  imports: [CommonModule, RouterLink, Topbar, FavouriteMoneyPipe],
   templateUrl: './mission-review.html',
   styleUrls: ['./mission-review.scss']
 })
@@ -43,7 +44,6 @@ export class MissionReview implements OnInit {
   private toastService = inject(ToastService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
-
   associatedRefund = signal<RefundRequestDTO | null>(null);
   isCreatingRefund = signal<boolean>(false);
   isLoadingMissions = signal(true);
@@ -68,7 +68,6 @@ export class MissionReview implements OnInit {
 
   viewMode: 'manager' | 'requester' = 'manager';
   pageTitle: string = 'Mission Funds Management';
-
   get canManageDecisions(): boolean {
     return this.viewMode === 'manager';
   }

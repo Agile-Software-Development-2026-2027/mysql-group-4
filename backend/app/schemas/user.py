@@ -28,7 +28,7 @@ class UserCreate(schemas.BaseUserCreate):
     fiscal_code: str = Field( ..., min_length=16, max_length=16, pattern=FISCAL_CODE_REGEX, description="Codice Fiscale italiano (esattamente 16 caratteri alfanumerici)")
     department: str = Field(..., min_length=2, max_length=50,description="Dipartimento dell'utente (tra 2 e 50 caratteri)",)
     employment_level: EmploymentLevel = Field(..., description="Livello di impiego dell'utente")
-    favourite_currency: str = Field(..., min_length=3, max_length=3, description="Valuta preferita dall'utente")
+    favourite_currency: str = Field("EUR", min_length=3, max_length=3, description="Valuta preferita dall'utente")
     model_config = ConfigDict(
         alias_generator=to_camel,
         populate_by_name=True,

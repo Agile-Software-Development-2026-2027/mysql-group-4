@@ -1,5 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { DatePipe, DecimalPipe, TitleCasePipe } from '@angular/common';
+import { AsyncPipe, DatePipe, DecimalPipe, TitleCasePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
@@ -9,11 +9,12 @@ import { FundDTO, FundMissionDTO, MissionStatus, RefundStatus } from '../../core
 import { AuthService } from '../../services/auth.service';
 import { FundService } from '../../services/fund.service';
 import { ToastService } from '../../services/toast.service';
+import { FavouriteMoneyPipe } from '../../pipes/favourite-money.pipe';
 
 @Component({
   selector: 'app-my-funds',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, RouterLink, TitleCasePipe, Topbar],
+  imports: [AsyncPipe, DatePipe, DecimalPipe, FavouriteMoneyPipe, RouterLink, TitleCasePipe, Topbar],
   templateUrl: './my-funds.html',
   styleUrl: './my-funds.scss',
 })

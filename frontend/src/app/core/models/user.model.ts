@@ -15,7 +15,7 @@ export interface User {
   isActive?: boolean;
   isSuperuser?: boolean;
   isVerified?: boolean;
-  favouriteCurrency?: string;
+  favouriteCurrency: string;
 }
 
 export interface UserCreate {
