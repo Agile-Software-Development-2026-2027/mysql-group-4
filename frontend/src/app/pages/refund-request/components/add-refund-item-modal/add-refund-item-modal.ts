@@ -7,6 +7,7 @@ import {
   OnInit,
   Output,
   SimpleChanges,
+  computed,
   inject,
   signal,
 } from '@angular/core';
@@ -20,7 +21,7 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
-import { distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { Subscription, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 
 import {
   AVAILABLE_CURRENCIES,
@@ -28,6 +29,7 @@ import {
   ExpenseSubtype,
   MAX_EXPENSE_AMOUNT_EUR,
   MissionDTO,
+  OcrOriginalPayload,
   ReceiptAutocompleteDTO,
   RefundItemCreatePayload,
   RefundItemDTO,
@@ -40,6 +42,7 @@ import { AuthService } from '../../../../services/auth.service';
 import { CurrencyConverter } from '../../currency-converter';
 import { ReceiptViewer } from '../../../../components/receipt-viewer/receipt-viewer';
 import { FavouriteMoneyPipe } from '../../../../pipes/favourite-money.pipe';
+import { autofillErrorMessage, autofillNoFieldsMessage, mapReceiptAutofill } from '../../receipt-autofill';
 
 interface SubtypeOption {
   value: ExpenseSubtype;
@@ -105,6 +108,14 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
   isOcrPrefilled = signal(false);
   isExtractingOcr = signal(false);
   ocrRawText = signal<string | null>(null);
+  private ocrSnapshot: { value: any; amountEur: number | null } | null = null;
+  receiptRotation = signal(0);
+  private lastAutofillRotation = signal<number | null>(null);
+  readonly isAutofillOutdated = computed(() => {
+    const last = this.lastAutofillRotation();
+    return last !== null && last !== this.receiptRotation() && !this.isExtractingOcr();
+  });
+  private ocrSubscription: Subscription | null = null;
   minDateTime = signal<string | null>(null);
   maxDateTime = signal<string | null>(null);
   maxIssuedDate = signal<string | null>(null);
@@ -144,6 +155,7 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
 
   ngOnDestroy(): void {
     this.converter.reset();
+    this.cancelOcr();
     this.cleanPreviews();
   }
 
@@ -537,6 +549,8 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
     this.cleanPreviews();
     this.selectedFile.set(file);
     this.uploadError.set(null);
+    this.receiptRotation.set(0);
+    this.lastAutofillRotation.set(null);
 
     const isPdfFile = fileName.endsWith('.pdf');
     this.isPdf.set(isPdfFile);
@@ -580,91 +594,64 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
     );
   }
 
+  rerunAutofill(): void {
+    const file = this.selectedFile();
+    if (!file || this.isExtractingOcr()) {
+      return;
+    }
+    this.triggerOcrExtraction(file);
+  }
+
+  private cancelOcr(): void {
+    this.ocrSubscription?.unsubscribe();
+    this.ocrSubscription = null;
+  }
+
   private triggerOcrExtraction(file: File): void {
     if (!this.refundId) {
       return;
     }
+    this.cancelOcr();
+    const rotation = this.receiptRotation();
     this.isExtractingOcr.set(true);
-    this.refundService.extractReceipt(this.refundId, file).subscribe({
+    this.lastAutofillRotation.set(rotation);
+    this.ocrSubscription = this.refundService.extractReceipt(this.refundId, file, rotation).subscribe({
       next: (dto: ReceiptAutocompleteDTO) => {
         this.isExtractingOcr.set(false);
+        this.ocrSnapshot = null;
         if (dto.rawText) {
           this.ocrRawText.set(dto.rawText);
         }
 
-        const patch: Partial<RefundItemCreatePayload> = {};
-        if (dto.category) {
-          patch.category = dto.category;
-        }
-        if (dto.subtype) {
-          patch.subtype = dto.subtype;
-        }
-        if (dto.issuedDate) {
-          patch.issuedDate = dto.issuedDate;
-        }
-        if (dto.amount != null) {
-          patch.requestedAmount = dto.amount;
-        }
-        if (dto.startsAt) {
-          patch.startsAt = dto.startsAt;
-        }
-        if (dto.endsAt) {
-          patch.endsAt = dto.endsAt;
-        }
-        if (dto.itineraryFrom) {
-          patch.itineraryFrom = dto.itineraryFrom;
-        }
-        if (dto.itineraryTo) {
-          patch.itineraryTo = dto.itineraryTo;
-        }
-        if (dto.description || dto.merchant) {
-          const parts = [dto.merchant, dto.description].filter(Boolean);
-          patch.description = parts.join(' - ').slice(0, 255);
-        }
+        const { patch, currency, hasExtractedFields } = mapReceiptAutofill(dto);
 
-        if (dto.currency) {
-          const currency = dto.currency.toUpperCase();
+        if (currency) {
           if (!this.availableCurrencies.includes(currency)) {
             this.availableCurrencies = [...this.availableCurrencies, currency].sort();
           }
           this.hasExplicitCurrencySelection = true;
           this.foreignCurrency.set(currency);
-          this.form.patchValue({ currency: 'EUR' });
         } else {
           this.foreignCurrency.set(this.defaultCurrency);
-          this.form.patchValue({ currency: 'EUR' });
         }
-
-        const hasExtractedFields = Boolean(
-          dto.category ||
-          dto.subtype ||
-          dto.amount != null ||
-          dto.currency ||
-          dto.startsAt ||
-          dto.endsAt ||
-          dto.issuedDate ||
-          dto.merchant ||
-          dto.description ||
-          dto.itineraryFrom ||
-          dto.itineraryTo
-        );
+        this.form.patchValue({ currency: 'EUR' });
 
         if (!hasExtractedFields) {
           if (dto.warnings?.length) {
             console.warn('AI receipt extraction returned warnings:', dto.warnings);
           }
-          const warningDetails = dto.warnings?.length ? ` ${dto.warnings.join(' ')}` : '';
-          this.toastService.showWarning(
-            `Could not identify expense details on the receipt.${warningDetails} Please fill the fields manually.`,
-            'AI Auto-Fill'
-          );
+          this.toastService.showWarning(autofillNoFieldsMessage(dto), 'AI Auto-Fill');
           return;
         }
 
         this.populateFromOcr(patch);
+        this.ocrSnapshot = {
+          value: this.form.getRawValue(),
+          amountEur: dto.convertedAmountEur ?? dto.amount ?? null,
+        };
         if (dto.convertedAmountEur && dto.exchangeRate) {
           this.converter.applyPrefilled(
-            dto.currency?.toUpperCase() ?? 'EUR',
+            currency ?? 'EUR',
             dto.amount ?? 0,
             dto.convertedAmountEur,
             dto.exchangeRate,
@@ -681,16 +668,7 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
       error: (err) => {
         this.isExtractingOcr.set(false);
         console.warn('AI receipt extraction skipped/failed:', err);
-        const detail = err?.error?.detail;
-        const errorDetails = typeof detail === 'string'
-          ? ` ${detail}`
-          : typeof err?.message === 'string'
-            ? ` ${err.message}`
-            : '';
-        this.toastService.showWarning(
-          `Receipt analysis failed.${errorDetails} Please fill the fields manually.`,
-          'AI Auto-Fill'
-        );
+        this.toastService.showWarning(autofillErrorMessage(err), 'AI Auto-Fill');
       },
     });
   }
@@ -717,9 +695,13 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
     this.selectedFile.set(null);
     this.uploadedReceipt.set(null);
     this.uploadError.set(null);
+    this.cancelOcr();
     this.isOcrPrefilled.set(false);
     this.isExtractingOcr.set(false);
     this.ocrRawText.set(null);
+    this.ocrSnapshot = null;
+    this.receiptRotation.set(0);
+    this.lastAutofillRotation.set(null);
     this.converter.reset();
     this.hasExplicitCurrencySelection = false;
     this.foreignCurrency.set(this.defaultCurrency);
@@ -788,6 +770,8 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
       receiptFilePath: this.uploadedReceipt()!.receiptFilePath,
       receiptOriginalFilename: this.uploadedReceipt()!.receiptOriginalFilename,
       description: this.converter.appendNote(val.description),
+      ocrOriginal: this.buildOcrOriginal(),
+      receiptRotation: this.receiptRotation() || undefined,
     };
 
     this.isSubmitting.set(true);
@@ -804,6 +788,24 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
         this.toastService.showError(errMsg, 'Error');
       },
     });
+  }
+
+    // Valori letti dall'OCR, preparati con le stesse regole del payload (così, se l'utente non tocca niente, risultano identici).
+  private buildOcrOriginal(): OcrOriginalPayload | null {
+    if (!this.ocrSnapshot) return null;
+    const val = this.ocrSnapshot.value;
+    const isTransport = val.category === ExpenseCategory.TRANSPORT;
+    const hasEnd = isTransport || val.category === ExpenseCategory.ACCOMMODATION;
+    return {
+      category: val.category,
+      subtype: val.category === ExpenseCategory.OTHER ? null : val.subtype,
+      itineraryFrom: isTransport ? val.itineraryFrom?.trim() || null : null,
+      itineraryTo: isTransport ? val.itineraryTo?.trim() || null : null,
+      startsAt: val.startsAt || null,
+      endsAt: hasEnd ? val.endsAt || null : null,
+      requestedAmount: this.ocrSnapshot.amountEur,
+      description: this.converter.appendNote(val.description),
+    };
   }
 
   close(): void {

@@ -6,6 +6,7 @@ import {
   computed,
   effect,
   input,
+  model,
   signal,
   untracked,
   viewChild,
@@ -18,6 +19,11 @@ const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.25;
 const MAX_CANVAS_PIXELS = 16_000_000;
 const SCROLL_PADDING = 12;
+const ROTATION_STEP = 90;
+
+function normalizeRotation(value: number): number {
+  return (((Math.round(value / ROTATION_STEP) * ROTATION_STEP) % 360) + 360) % 360;
+}
 
 let pdfjsReady: Promise<typeof import('pdfjs-dist')> | null = null;
 
@@ -39,6 +45,7 @@ export class ReceiptViewer implements AfterViewInit, OnDestroy {
   readonly src = input.required<string>();
   readonly kind = input.required<'pdf' | 'image'>();
   readonly alt = input('Receipt preview');
+  readonly rotation = model(0);
 
   readonly minZoom = MIN_ZOOM;
   readonly maxZoom = MAX_ZOOM;
@@ -49,12 +56,18 @@ export class ReceiptViewer implements AfterViewInit, OnDestroy {
 
   private readonly imageNatural = signal<{ width: number; height: number } | null>(null);
   private readonly boxSize = signal({ width: 0, height: 0 });
-  readonly imageWidth = computed(() => {
+  readonly normalizedRotation = computed(() => normalizeRotation(this.rotation()));
+  readonly imageLayout = computed(() => {
     const natural = this.imageNatural();
     const box = this.boxSize();
     if (!natural || !box.width || !box.height) return null;
-    const fitWidth = Math.min(box.width, (box.height * natural.width) / natural.height);
-    return Math.max(1, Math.floor(fitWidth * this.zoom()));
+    const sideways = this.normalizedRotation() % 180 !== 0;
+    const width = sideways ? natural.height : natural.width;
+    const height = sideways ? natural.width : natural.height;
+    const fitWidth = Math.min(box.width, (box.height * width) / height);
+    const frameWidth = Math.max(1, Math.floor(fitWidth * this.zoom()));
+    const frameHeight = Math.max(1, Math.round((frameWidth * height) / width));
+    return { frameWidth, frameHeight, imgWidth: sideways ? frameHeight : frameWidth };
   });
 
   private readonly scrollRef = viewChild.required<ElementRef<HTMLDivElement>>('scroll');
@@ -62,6 +75,7 @@ export class ReceiptViewer implements AfterViewInit, OnDestroy {
 
   private doc: PDFDocumentProxy | null = null;
   private renderToken = 0;
+  private loadToken = 0;
   private renderTimer: ReturnType<typeof setTimeout> | null = null;
   private resizeObserver?: ResizeObserver;
   private lastWidth = 0;
@@ -72,11 +86,24 @@ export class ReceiptViewer implements AfterViewInit, OnDestroy {
       const kind = this.kind();
       untracked(() => {
         this.zoom.set(1);
+        if (this.rotation() !== 0) this.rotation.set(0);
         this.pageCount.set(0);
         this.error.set(null);
         this.imageNatural.set(null);
+        this.loadToken++;
+        this.isLoading.set(false);
         void this.closeDocument();
         if (kind === 'pdf') void this.openPdf(src);
+      });
+    });
+
+    effect(() => {
+      this.normalizedRotation();
+      untracked(() => {
+        if (!this.doc) return;
+        if (this.renderTimer) clearTimeout(this.renderTimer);
+        this.renderTimer = null;
+        void this.renderPages();
       });
     });
   }
@@ -104,12 +131,22 @@ export class ReceiptViewer implements AfterViewInit, OnDestroy {
     this.resizeObserver?.disconnect();
     if (this.renderTimer) clearTimeout(this.renderTimer);
     this.renderToken++;
+    this.loadToken++;
     void this.closeDocument();
   }
 
   zoomIn(): void { this.setZoom(this.zoom() + ZOOM_STEP); }
   zoomOut(): void { this.setZoom(this.zoom() - ZOOM_STEP); }
   resetZoom(): void { this.setZoom(1); }
+  rotateLeft(): void { this.rotateBy(-ROTATION_STEP); }
+  rotateRight(): void { this.rotateBy(ROTATION_STEP); }
+
+  private rotateBy(delta: number): void {
+    this.rotation.set(normalizeRotation(this.normalizedRotation() + delta));
+    const el = this.scrollRef().nativeElement;
+    el.scrollTop = 0;
+    el.scrollLeft = 0;
+  }
 
   onWheel(event: WheelEvent): void {
     if (!event.ctrlKey && !event.metaKey) return;
@@ -136,18 +173,19 @@ export class ReceiptViewer implements AfterViewInit, OnDestroy {
 
   private async openPdf(src: string): Promise<void> {
     this.isLoading.set(true);
-    const token = ++this.renderToken;
+    const token = ++this.loadToken;
+    this.renderToken++;
     try {
       const pdfjs = await loadPdfjs();
       const doc = await pdfjs.getDocument(src).promise;
-      if (token !== this.renderToken) { await doc.destroy(); return; }
+      if (token !== this.loadToken) { await doc.destroy(); return; }
       this.doc = doc;
       this.pageCount.set(doc.numPages);
       await this.renderPages();
     } catch {
-      if (token === this.renderToken) this.error.set('Unable to display this PDF.');
+      if (token === this.loadToken) this.error.set('Unable to display this PDF.');
     } finally {
-      if (token === this.renderToken) this.isLoading.set(false);
+      if (token === this.loadToken) this.isLoading.set(false);
     }
   }
 
@@ -175,11 +213,12 @@ export class ReceiptViewer implements AfterViewInit, OnDestroy {
       const page = await doc.getPage(i);
       if (token !== this.renderToken) return;
 
-      const base = page.getViewport({ scale: 1 });
+      const rotation = normalizeRotation(page.rotate + this.normalizedRotation());
+      const base = page.getViewport({ scale: 1, rotation });
       let scale = targetWidth / base.width;
       const area = base.width * base.height * scale * scale;
       if (area > MAX_CANVAS_PIXELS) scale *= Math.sqrt(MAX_CANVAS_PIXELS / area);
-      const viewport = page.getViewport({ scale });
+      const viewport = page.getViewport({ scale, rotation });
 
       const canvas = document.createElement('canvas');
       canvas.width = Math.floor(viewport.width);

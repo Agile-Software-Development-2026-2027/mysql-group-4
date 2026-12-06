@@ -11,6 +11,8 @@ from app.schemas.base import CamelModel
 
 MAX_EXPENSE_AMOUNT = Decimal("10000.00")
 
+ReceiptRotation = Literal[0, 90, 180, 270]
+
 TRANSPORT_SUBTYPES = {
     ExpenseSubtype.TRAIN, ExpenseSubtype.PLANE, ExpenseSubtype.SHIP,
     ExpenseSubtype.PUBLIC_TRANSPORT, ExpenseSubtype.TAXI_RENTAL, ExpenseSubtype.OWN_VEHICLE
@@ -84,9 +86,22 @@ class RefundReceiptUploadDTO(CamelModel):
     receipt_file_path: str = Field(min_length=1, max_length=512)
     receipt_original_filename: str = Field(min_length=1, max_length=255)
 
+# Valori letti dall'OCR nel modal "Single Receipt", inviati dal frontend insieme alla spesa.
+class OcrOriginalDTO(CamelModel):
+    category: ExpenseCategory | None = None
+    subtype: ExpenseSubtype | None = None
+    description: str | None = None
+    starts_at: NaiveDatetime | None = None
+    ends_at: NaiveDatetime | None = None
+    requested_amount: Decimal | None = None
+    itinerary_from: str | None = None
+    itinerary_to: str | None = None
 
 class RefundItemCreateDTO(RefundItemBase):
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
+    ocr_original: OcrOriginalDTO | None = None
+
+    receipt_rotation: ReceiptRotation = 0
 
 
 class RefundItemDTO(RefundItemBase):
@@ -156,9 +171,13 @@ class RefundMissionDTO(CamelModel):
     estimated_cost: Decimal
     requester: RefundRequesterDTO
 
+class RefundReviewItemDTO(RefundItemDTO):
+    # Solo per l'admin: campi corretti dall'utente rispetto all'OCR, con il valore originale letto dall'AI.
+    edited_fields: dict[str, str | None] = Field(default_factory=dict)
 
 class RefundReviewDTO(RefundRequestDTO):
     mission: RefundMissionDTO
+    items: list[RefundReviewItemDTO] = Field(default_factory=list)
 
 
 class RefundItemDecisionDTO(CamelModel):
@@ -193,6 +212,7 @@ class RefundItemUpdateDTO(CamelModel):
     receipt_file_path: str | None = Field(default=None, min_length=1, max_length=512)
     receipt_original_filename: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, min_length=1, max_length=255)
+    receipt_rotation: ReceiptRotation = 0
 
 class RefundFilterDTO(CamelModel):
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)

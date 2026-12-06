@@ -1,10 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { AsyncPipe, DatePipe, DecimalPipe, Location, NgTemplateOutlet } from '@angular/common';
+import { AsyncPipe, DatePipe, DecimalPipe, Location, NgTemplateOutlet, formatDate } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Topbar } from '../../components/topbar/topbar';
 import { CurrencyConversionDTO, ExpenseCategory, RefundApprovePayload, RefundItemDTO, RefundReviewDTO, RefundStatus } from '../../core/models';
 import { RefundService } from '../../services/refund.service';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { Observable, forkJoin, of } from 'rxjs';
 import { map, shareReplay } from 'rxjs/operators';
 import { ToastService } from '../../services/toast.service';
@@ -23,12 +22,22 @@ export class RefundReview {
   private refundService = inject(RefundService);
   private currencyService = inject(CurrencyService);
   private toastService = inject(ToastService);
-  private sanitizer = inject(DomSanitizer);
   private location = inject(Location);
   private router = inject(Router);
 
   readonly ExpenseCategory = ExpenseCategory;
   readonly skeletonRows = [1, 2, 3];
+
+  // Etichette dei campi che l'utente può aver corretto rispetto all'OCR.
+  readonly fieldLabels: Record<string, string> = {
+    category: 'Category', subtype: 'Type', description: 'Description', starts_at: 'Date',
+    ends_at: 'End date', requested_amount: 'Amount', itinerary_from: 'From', itinerary_to: 'To',
+  };
+  // Nome del campo nel backend -> nome nel DTO del frontend.
+  private readonly fieldKeys: Record<string, keyof RefundItemDTO> = {
+    category: 'category', subtype: 'subtype', description: 'description', starts_at: 'startsAt',
+    ends_at: 'endsAt', requested_amount: 'requestedAmount', itinerary_from: 'itineraryFrom', itinerary_to: 'itineraryTo',
+  };
 
   readonly refund = signal<RefundReviewDTO | null>(null);
   readonly loadError = signal(false);
@@ -37,9 +46,8 @@ export class RefundReview {
   readonly refundableAmounts = signal<Record<string, number>>({});
   readonly fullRefundIds = signal<Set<string>>(new Set());
   readonly notes = signal<Record<string, string>>({});
-  readonly receipt = signal<{ itemId: string; url: SafeResourceUrl; fileURL: string; isPdf: boolean; filename: string } | null>(null);
+  readonly receipt = signal<{ itemId: string; fileURL: string; isPdf: boolean; filename: string } | null>(null);
   readonly confirmOpen = signal(false);
-  readonly zoomed = signal(false);
 
   readonly isEditable = computed(() => this.refund()?.status === RefundStatus.SUBMITTED);
 
@@ -81,6 +89,10 @@ export class RefundReview {
         issuedDate: item.startsAt.slice(0, 10),
       }))
     )
+  );
+
+  readonly editedCount = computed(() =>
+    (this.refund()?.items ?? []).filter((item) => this.editedList(item).length > 0).length
   );
 
   isNegative(item: RefundItemDTO): boolean {
@@ -245,7 +257,6 @@ export class RefundReview {
         this.closeReceipt();
         this.receipt.set({
           itemId: item.id,
-          url: this.sanitizer.bypassSecurityTrustResourceUrl(fileURL),
           fileURL,
           isPdf: blob.type === 'application/pdf',
           filename: item.receiptOriginalFilename,
@@ -260,11 +271,10 @@ export class RefundReview {
   closeReceipt(): void {
     const receipt = this.receipt();
     if (receipt) URL.revokeObjectURL(receipt.fileURL);
-    this.zoomed.set(false);
     this.receipt.set(null);
   }
 
-    goBack(): void {
+  goBack(): void {
     if (window.history.length > 1) {
       this.location.back();
     } else {
@@ -328,5 +338,30 @@ export class RefundReview {
     return forkJoin(convertedAmounts).pipe(
       map((amounts) => Number(amounts.reduce((total, amount) => total + amount, 0).toFixed(2)))
     );
+  }
+
+  // True se l'utente ha modificato almeno uno dei campi indicati rispetto a quanto letto dall'OCR.
+  isEdited(item: RefundItemDTO, ...fields: string[]): boolean {
+    return fields.some((field) => field in (item.editedFields ?? {}));
+  }
+
+  // Campi modificati: [campo, valore letto dall'AI].
+  editedList(item: RefundItemDTO): [string, string | null][] {
+    return Object.entries(item.editedFields ?? {});
+  }
+
+  // Valore attuale di un campo tracciato.
+  currentValue(item: RefundItemDTO, field: string): string | null {
+    const value = item[this.fieldKeys[field]];
+    return value == null ? null : String(value);
+  }
+
+  // Formatta un valore (originale o attuale) in base al tipo di campo.
+  formatValue(field: string, value: string | null): string {
+    if (value === null || value === '') return '—';
+    if (field === 'requested_amount') return `${Number(value).toFixed(2)} EUR`;
+    if (field === 'starts_at' || field === 'ends_at') return formatDate(value, 'dd/MM/yyyy HH:mm', 'en-US');
+    if (field === 'category' || field === 'subtype') return this.humanize(value);
+    return value;
   }
 }
