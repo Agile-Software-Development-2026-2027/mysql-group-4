@@ -161,9 +161,13 @@
         </div>
         <div class="mission-row__aside">
           <div class="mission-row__cost tabular">
-            <strong>€ {{ item.mission.estimatedCost | number:'1.2-2' }}</strong>
+            @if (item.mission.estimatedCost | favouriteMoney | async; as cost) {
+              <strong>{{ cost.symbol }} {{ cost.amount | number:'1.2-2' }}</strong>
+            }
             @if (item.mission.refundAmount != null) {
-            <span class="mission-row__refunded">Refunded € {{ item.mission.refundAmount | number:'1.2-2' }}</span>
+            @if (item.mission.refundAmount | favouriteMoney | async; as refunded) {
+            <span class="mission-row__refunded">Refunded {{ refunded.symbol }} {{ refunded.amount | number:'1.2-2' }}</span>
+            }
             }
           </div>
           <span class="mission-row__arrow" aria-hidden="true">→</span>
@@ -250,13 +254,17 @@
           <div class="detail-hero__budget">
             <div class="budget-item">
               <span class="label">Estimated Cost</span>
-              <strong class="budget-amount tabular">€ {{ selectedMission.estimatedCost | number:'1.2-2' }}</strong>
+              @if (selectedMission.estimatedCost | favouriteMoney | async; as cost) {
+                <strong class="budget-amount tabular">{{ cost.symbol }} {{ cost.amount | number:'1.2-2' }}</strong>
+              }
             </div>
             @if (selectedMission.refundAmount != null) {
             <div class="budget-item">
               <span class="label">Refunded</span>
-              <strong class="budget-amount budget-amount--success tabular">€ {{ selectedMission.refundAmount |
+              @if (selectedMission.refundAmount | favouriteMoney | async; as refunded) {
+              <strong class="budget-amount budget-amount--success tabular">{{ refunded.symbol }} {{ refunded.amount |
                 number:'1.2-2' }}</strong>
+              }
             </div>
             }
           </div>
@@ -348,8 +356,10 @@
                   [attr.aria-selected]="fund.id === selectedFundId()"
                   (mousedown)="$event.preventDefault(); selectFund(fund)">
                   <span>{{ fund.name }}</span>
-                  <span class="tabular">€ {{ fund.remainingAmount | number:'1.2-2' }} available{{ canCover(fund) ? '' :
+                  @if (fund.remainingAmount | favouriteMoney | async; as remaining) {
+                  <span class="tabular">{{ remaining.symbol }} {{ remaining.amount | number:'1.2-2' }} available{{ canCover(fund) ? '' :
                     ' — not enough' }}</span>
+                  }
                 </li>
                 } @empty {
                 <li class="search-select__empty">{{ myFunds().length === 0 ? 'You have no funds yet.' : 'No fund matches
@@ -391,7 +401,9 @@
           } @else {
           <p class="tabular">
             <strong>{{ refund.items.length }}</strong> {{ refund.items.length === 1 ? 'receipt' : 'receipts' }} uploaded
-            · Total: <strong>€ {{ refund.totalRequestedAmount | number:'1.2-2' }}</strong>
+            @if (refund.totalRequestedAmount | favouriteMoney | async; as requested) {
+            · Total: <strong>{{ requested.symbol }} {{ requested.amount | number:'1.2-2' }}</strong>
+            }
           </p>
           <a class="btn" [routerLink]="['/refund', refund.id]">
             {{ isMissionEnded(selectedMission) ? 'Review & Submit →' : 'Manage Receipts →' }}
@@ -400,7 +412,10 @@
           } @else {
           <p class="tabular">
             <strong>{{ refund.items.length }}</strong> {{ refund.items.length === 1 ? 'receipt' : 'receipts' }}
-            submitted · Total: <strong>€ {{ refund.totalRequestedAmount | number:'1.2-2' }}</strong>
+            submitted · Total:
+            @if (refund.totalRequestedAmount | favouriteMoney | async; as requested) {
+            <strong>{{ requested.symbol }} {{ requested.amount | number:'1.2-2' }}</strong>
+            }
           </p>
           <a class="btn btn--outline" [routerLink]="['/refund', refund.id]">View Refund &rarr;</a>
           }
@@ -422,8 +437,11 @@
         }
         } @else if (selectedMission.status === 'COMPLETED') {
         <div class="detail-refund__row">
-          <p class="tabular">Your mission has been reimbursed@if (associatedRefund(); as refund) { (<strong>€ {{
-              refund.totalReimbursedAmount | number:'1.2-2' }}</strong>) }.</p>
+          <p class="tabular">Your mission has been reimbursed@if (associatedRefund(); as refund) {
+            @if (refund.totalReimbursedAmount | favouriteMoney | async; as reimbursed) {
+            (<strong>{{ reimbursed.symbol }} {{ reimbursed.amount | number:'1.2-2' }}</strong>)
+            }
+          }.</p>
           @if (associatedRefund(); as refund) {
           <a class="btn btn--outline" [routerLink]="['/refund', refund.id]">View Refund Summary &rarr;</a>
           }

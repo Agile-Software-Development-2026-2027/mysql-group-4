@@ -8,6 +8,7 @@ import { Topbar } from '../../components/topbar/topbar';
 import { AuthService } from '../../services/auth.service';
 import { FundService } from '../../services/fund.service';
 import { ToastService } from '../../services/toast.service';
+import { CurrencyService } from '../../services/currency.service';
 
 @Component({
   selector: 'app-add-fund',
@@ -22,6 +23,7 @@ export class AddFund {
   private fundService = inject(FundService);
   private authService = inject(AuthService);
   private toastService = inject(ToastService);
+  private currencyService = inject(CurrencyService);
 
   readonly currentUser = this.authService.currentUser;
 
@@ -60,12 +62,26 @@ export class AddFund {
       .pipe(finalize(() => this.isSaving.set(false)))
       .subscribe({
         next: (fund) => {
-          this.toastService.showSuccess(
-            `Fund "${fund.name}" created with a budget of € ${fund.amount}.`,
-            'Fund Created'
-          );
-          this.resetForm();
-          this.router.navigate(['/home']);
+          this.currencyService.convertCurrencyToFavourite(fund.amount, 'EUR').subscribe({
+            next: (conversion) => {
+              const symbol = this.currencyService.getCurrencySymbol(this.currencyService.getFavouriteCurrency());
+              this.toastService.showSuccess(
+                `Fund "${fund.name}" created with a budget of ${symbol} ${conversion.convertedAmount.toFixed(2)}.`,
+                'Fund Created'
+              );
+              this.resetForm();
+              this.router.navigate(['/home']);
+            },
+            error: () => {
+              this.toastService.showSuccess(`Fund "${fund.name}" created successfully.`, 'Fund Created');
+              this.toastService.showError(
+                'The fund was created, but its amount could not be converted to your favourite currency.',
+                'Currency Conversion'
+              );
+              this.resetForm();
+              this.router.navigate(['/home']);
+            },
+          });
         },
         error: (err: HttpErrorResponse) => {
           this.toastService.showError(this.errorMessage(err), 'Submission Error');

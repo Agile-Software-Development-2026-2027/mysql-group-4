@@ -18,15 +18,23 @@
             </div>
             <div class="detail-item highlight">
               <span class="label">Remaining</span>
-              <span class="value">€ {{ available(fund) | number:'1.2-2' }} / € {{ fund.amount | number:'1.2-2' }}</span>
+              @if (available(fund) | favouriteMoney | async; as remaining) {
+                @if (fund.amount | favouriteMoney | async; as total) {
+                  <span class="value">{{ remaining.symbol }} {{ remaining.amount | number:'1.2-2' }} / {{ total.symbol }} {{ total.amount | number:'1.2-2' }}</span>
+                }
+              }
             </div>
             <div class="detail-item">
               <span class="label">Total Amount</span>
-              <span class="value">€ {{ fund.amount | number:'1.2-2' }}</span>
+              @if (fund.amount | favouriteMoney | async; as total) {
+                <span class="value">{{ total.symbol }} {{ total.amount | number:'1.2-2' }}</span>
+              }
             </div>
             <div class="detail-item">
               <span class="label">Committed</span>
-              <span class="value">€ {{ fund.committedAmount | number:'1.2-2' }}</span>
+              @if (fund.committedAmount | favouriteMoney | async; as committed) {
+                <span class="value">{{ committed.symbol }} {{ committed.amount | number:'1.2-2' }}</span>
+              }
             </div>
             <div class="detail-item">
               <span class="label">Responsible</span>
@@ -61,7 +69,12 @@
                     <span class="mission-row__requester">{{ mission.requesterName }}</span>
                     <span class="mission-row__date">{{ mission.requestedAt | date:'dd/MM/yyyy' }}</span>
                     <span class="mission-row__status" [attr.data-status]="missionStatus(mission)">{{ missionStatus(mission) === 'REFUND_REVIEW' ? 'Refund review' : (mission.status | titlecase) }}</span>
-                    <span class="mission-row__cost amount">€ {{ (mission.refundAmount ?? mission.estimatedCost) | number:'1.2-2' }}<sup class="mission-row__estimate" [class.is-hidden]="mission.refundAmount != null" [attr.title]="mission.refundAmount == null ? 'Estimated cost, not yet refunded' : null" [attr.aria-hidden]="mission.refundAmount != null">*</sup></span>
+                    <span class="mission-row__cost amount">
+                      @if ((mission.refundAmount ?? mission.estimatedCost) | favouriteMoney | async; as cost) {
+                        {{ cost.symbol }} {{ cost.amount | number:'1.2-2' }}
+                      }
+                      <sup class="mission-row__estimate" [class.is-hidden]="mission.refundAmount != null" [attr.title]="mission.refundAmount == null ? 'Estimated cost, not yet refunded' : null" [attr.aria-hidden]="mission.refundAmount != null">*</sup>
+                    </span>
                     <span class="mission-row__chevron" aria-hidden="true">›</span>
                   </button>
                 </li>
@@ -120,8 +133,12 @@
           <button class="card fund-tile" type="button" [class.is-locked]="isExhausted(fund)" (click)="openDetail(fund)">
             <h3>{{ fund.name }}</h3>
             <span class="fund-tile__amount">
-              € {{ available(fund) | number:'1.2-2' }}
-              <small>/ € {{ fund.amount | number:'1.2-2' }}</small>
+              @if (available(fund) | favouriteMoney | async; as remaining) {
+                @if (fund.amount | favouriteMoney | async; as total) {
+                  {{ remaining.symbol }} {{ remaining.amount | number:'1.2-2' }}
+                  <small>/ {{ total.symbol }} {{ total.amount | number:'1.2-2' }}</small>
+                }
+              }
             </span>
             <span class="fund-tile__status">
               @if (isInUse(fund)) {

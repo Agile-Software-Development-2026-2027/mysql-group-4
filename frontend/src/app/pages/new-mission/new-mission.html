@@ -297,9 +297,9 @@
                   [attr.aria-selected]="fund.id === missionForm.get('fundId')?.value"
                   (mousedown)="$event.preventDefault(); selectOwnFund(fund)">
                   <span>{{ fund.name }}</span>
-                  <span>
-                    € {{ fund.remainingAmount | number:'1.2-2' }} available{{ canCover(fund) ? '' : ' — not enough' }}
-                  </span>
+                  @if (fund.remainingAmount | favouriteMoney | async; as remaining) {
+                    <span>{{ remaining.symbol }} {{ remaining.amount | number:'1.2-2' }} available{{ canCover(fund) ? '' : ' — not enough' }}</span>
+                  }
                 </li>
                 } @empty {
                 <li class="search-select__empty">
@@ -488,7 +488,9 @@
           </div>
           <div class="summary-row">
             <span class="summary-label">Estimated Cost:</span>
-            <span class="summary-value cost-highlight">€ {{ missionForm.get('estimatedCost')?.value }}</span>
+            @if (missionForm.get('estimatedCost')?.value | favouriteMoney | async; as cost) {
+              <span class="summary-value cost-highlight">{{ cost.symbol }} {{ cost.amount | number:'1.2-2' }}</span>
+            }
           </div>
           <div class="summary-row">
             <span class="summary-label">Funding Source:</span>

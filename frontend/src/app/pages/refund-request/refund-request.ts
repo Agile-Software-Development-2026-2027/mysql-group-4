@@ -21,13 +21,14 @@ import { RefundService } from '../../services/refund.service';
 import { ToastService } from '../../services/toast.service';
 import { CurrencyConverter } from './currency-converter';
 import { ReceiptViewer } from '../../components/receipt-viewer/receipt-viewer';
+import { FavouriteMoneyPipe } from '../../pipes/favourite-money.pipe';
 import { autofillErrorMessage, autofillNoFieldsMessage, mapReceiptAutofill } from './receipt-autofill';
 import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-refund-request',
   standalone: true,
-  imports: [CommonModule, DatePipe, DecimalPipe, ReactiveFormsModule, RouterLink, Topbar, AddRefundItemModal, AddMultipleReceiptsModel, ReceiptViewer],
+  imports: [CommonModule, DatePipe, DecimalPipe, FavouriteMoneyPipe, ReactiveFormsModule, RouterLink, Topbar, AddRefundItemModal, AddMultipleReceiptsModel, ReceiptViewer],
   templateUrl: './refund-request.html',
   styleUrl: './refund-request.scss',
 })

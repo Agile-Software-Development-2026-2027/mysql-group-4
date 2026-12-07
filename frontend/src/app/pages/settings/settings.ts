@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
@@ -6,6 +6,7 @@ import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
 import { Topbar } from '../../components/topbar/topbar';
 import { UserUpdatePayload } from '../../core/models';
+import {AVAILABLE_CURRENCIES} from '../../core/models';
 
 @Component({
   selector: 'app-settings',
@@ -13,6 +14,7 @@ import { UserUpdatePayload } from '../../core/models';
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
 })
+
 export class SettingsComponent implements OnInit {
   private fb = inject(FormBuilder);
   private authService = inject(AuthService);
@@ -22,11 +24,14 @@ export class SettingsComponent implements OnInit {
   readonly isSaving = signal(false);
   readonly isSubmitted = signal(false);
   readonly isResettingPassword = signal(false);
+  readonly currencyDropdownOpen = signal(false);
+  readonly availableCurrencies = [...AVAILABLE_CURRENCIES];
 
   settingsForm: FormGroup = this.fb.group({
     name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(50)]],
     surname: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(50)]],
     department: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(50)]],
+    favouriteCurrency: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(3)]],
   });
 
   hasChanges(): boolean {
@@ -36,7 +41,8 @@ export class SettingsComponent implements OnInit {
     return (
       (v.name?.trim() || '') !== user.name ||
       (v.surname?.trim() || '') !== user.surname ||
-      (v.department?.trim() || '') !== user.department
+      (v.department?.trim() || '') !== user.department ||
+      (v.favouriteCurrency?.trim() || '') !== user.favouriteCurrency
     );
   }
 
@@ -51,6 +57,7 @@ export class SettingsComponent implements OnInit {
         name: user.name,
         surname: user.surname,
         department: user.department,
+        favouriteCurrency: user.favouriteCurrency,
       });
     }
   }
@@ -70,6 +77,24 @@ export class SettingsComponent implements OnInit {
     return !!(field && field.invalid && (field.touched || this.isSubmitted()));
   }
 
+  toggleCurrencyDropdown(): void {
+    this.currencyDropdownOpen.update((isOpen) => !isOpen);
+  }
+
+  selectCurrency(currency: string): void {
+    const control = this.settingsForm.get('favouriteCurrency');
+    control?.setValue(currency);
+    control?.markAsTouched();
+    this.currencyDropdownOpen.set(false);
+  }
+
+  @HostListener('document:click', ['$event'])
+  closeCurrencyDropdownOnOutsideClick(event: MouseEvent): void {
+    if (event.target instanceof Element && !event.target.closest('.currency-dropdown')) {
+      this.currencyDropdownOpen.set(false);
+    }
+  }
+
   onSubmit(): void {
     this.isSubmitted.set(true);
     if (this.settingsForm.invalid || !this.hasChanges()) return;
@@ -79,6 +104,7 @@ export class SettingsComponent implements OnInit {
       name: val.name?.trim(),
       surname: val.surname?.trim(),
       department: val.department?.trim(),
+      favouriteCurrency: val.favouriteCurrency?.trim(),
     };
 
     this.isSaving.set(true);

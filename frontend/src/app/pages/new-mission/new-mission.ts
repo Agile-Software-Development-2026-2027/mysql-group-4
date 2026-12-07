@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal, OnDestroy } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
-import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { AsyncPipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { ReceiptViewer } from '../../components/receipt-viewer/receipt-viewer';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin, Subject, Subscription } from 'rxjs';
@@ -14,6 +14,7 @@ import { LocationService, LocationResponse } from '../../services/location.servi
 import { AuthService } from '../../services/auth.service';
 import { FundService } from '../../services/fund.service';
 import { FundDTO, MissionCreatePayload, MissionStatus, MissionType } from '../../core/models';
+import { FavouriteMoneyPipe } from '../../pipes/favourite-money.pipe';
 
 interface ManagerOption {
   id: string;
@@ -31,7 +32,7 @@ function toLocalIsoDate(date: Date): string {
 @Component({
   selector: 'app-new-mission',
   standalone: true,
-  imports: [DecimalPipe, NgTemplateOutlet, ReactiveFormsModule, ReceiptViewer, RouterLink, Topbar],
+  imports: [AsyncPipe, DecimalPipe, FavouriteMoneyPipe, NgTemplateOutlet, ReactiveFormsModule, ReceiptViewer, RouterLink, Topbar],
   templateUrl: './new-mission.html',
   styleUrl: './new-mission.scss',
 })
