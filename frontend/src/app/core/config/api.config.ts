@@ -47,5 +47,8 @@ export const API_CONFIG = {
       convertCurrency: `${environment.apiBaseUrl}/api/v1/refunds/convert-currency`,
       currencyProfile: (refundId: string) => `${environment.apiBaseUrl}/api/v1/refunds/${refundId}/currency-profile`,
     },
+    currency: {
+      convertCurrencyToFavourite: `${environment.apiBaseUrl}/api/v1/convert-currency-to-favourite`,
+    }
   },
 } as const;

@@ -136,3 +136,39 @@ class CurrencyConversionService:
             logger.warning("Fallback currency exchange API failed for %s: %s", curr_code, e)
 
         return None
+
+    async def convert_to_currency(
+        self,
+        amount: Decimal,
+        from_currency: str,
+        to_currency: str,
+    ) -> CurrencyConversionDTO | None:
+        from_curr_code = from_currency.strip().upper()
+        to_curr_code = to_currency.strip().upper()
+        if from_curr_code == to_curr_code:
+            return CurrencyConversionDTO(
+                original_currency=from_curr_code,
+                original_amount=amount,
+                converted_amount=amount,
+                rate=Decimal("1.0"),
+            )
+
+        frankfurter_url = (
+            f"https://api.frankfurter.dev/v1/latest"
+            f"?base={from_curr_code}&symbols={to_curr_code}"
+        )
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.get(frankfurter_url)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    rate = Decimal(str(data["rates"][to_curr_code]))
+                    converted = round(amount * rate, 2)
+                    return CurrencyConversionDTO(
+                        original_currency=from_curr_code,
+                        original_amount=amount,
+                        converted_amount=converted,
+                        rate=rate,
+                    )
+        except Exception as e:
+            logger.warning("Frankfurter API query failed for %s to %s: %s", from_curr_code, to_curr_code, e)

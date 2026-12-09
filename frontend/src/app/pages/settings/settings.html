@@ -6,7 +6,7 @@
 
   <div class="settings-grid">
     <section class="card">
-      <h3>Personal Information</h3>
+      <h3>Personal Information and Preferences</h3>
 
       <form [formGroup]="settingsForm" (ngSubmit)="onSubmit()" novalidate>
         <div class="form-group">
@@ -51,6 +51,50 @@
           />
           @if (isFieldInvalid('department')) {
             <div class="form-error">Invalid department (minimum 2 characters).</div>
+          }
+        </div>
+
+        <div class="form-group">
+          <label id="favouriteCurrencyLabel">Favourite Currency *</label>
+          <div class="currency-dropdown">
+            <button
+              id="favouriteCurrency"
+              type="button"
+              class="form-control currency-dropdown__trigger"
+              [class.is-invalid]="isFieldInvalid('favouriteCurrency')"
+              aria-labelledby="favouriteCurrencyLabel"
+              [attr.aria-expanded]="currencyDropdownOpen()"
+              aria-haspopup="listbox"
+              aria-controls="favouriteCurrencyOptions"
+              (click)="toggleCurrencyDropdown()"
+            >
+              {{ settingsForm.get('favouriteCurrency')?.value || 'Select currency' }}
+            </button>
+            @if (currencyDropdownOpen()) {
+              <ul
+                id="favouriteCurrencyOptions"
+                class="currency-dropdown__menu"
+                role="listbox"
+                aria-labelledby="favouriteCurrencyLabel"
+              >
+                @for (currency of availableCurrencies; track currency) {
+                  <li role="presentation">
+                    <button
+                      type="button"
+                      class="currency-dropdown__option"
+                      role="option"
+                      [attr.aria-selected]="settingsForm.get('favouriteCurrency')?.value === currency"
+                      (click)="selectCurrency(currency)"
+                    >
+                      {{ currency }}
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+          @if (isFieldInvalid('favouriteCurrency')) {
+            <div class="form-error">Invalid favourite currency (3 characters required).</div>
           }
         </div>
 

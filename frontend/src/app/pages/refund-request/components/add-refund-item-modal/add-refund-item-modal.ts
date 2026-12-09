@@ -38,8 +38,10 @@ import {
 import { MissionService } from '../../../../services/mission.service';
 import { RefundService } from '../../../../services/refund.service';
 import { ToastService } from '../../../../services/toast.service';
+import { AuthService } from '../../../../services/auth.service';
 import { CurrencyConverter } from '../../currency-converter';
 import { ReceiptViewer } from '../../../../components/receipt-viewer/receipt-viewer';
+import { FavouriteMoneyPipe } from '../../../../pipes/favourite-money.pipe';
 import { autofillErrorMessage, autofillNoFieldsMessage, mapReceiptAutofill } from '../../receipt-autofill';
 
 interface SubtypeOption {
@@ -60,7 +62,7 @@ function noWhitespaceValidator(): ValidatorFn {
 @Component({
   selector: 'app-add-refund-item-modal',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, ReceiptViewer],
+  imports: [CommonModule, FavouriteMoneyPipe, ReactiveFormsModule, ReceiptViewer],
   templateUrl: './add-refund-item-modal.html',
   styleUrl: './add-refund-item-modal.scss',
 })
@@ -76,6 +78,7 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
   private refundService = inject(RefundService);
   private missionService = inject(MissionService);
   private toastService = inject(ToastService);
+  private authService = inject(AuthService);
 
   ExpenseCategory = ExpenseCategory;
   ExpenseSubtype = ExpenseSubtype;
@@ -98,7 +101,8 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
   readonly conversionInfo = this.converter.conversionInfo;
   readonly foreignCurrency = this.converter.currency;
   readonly euroEquivalent = this.converter.euroEquivalent;
-  private defaultCurrency = 'EUR';
+  private defaultCurrency =
+    this.authService.getUser()?.favouriteCurrency?.trim().toUpperCase() || 'EUR';
   private hasExplicitCurrencySelection = false;
   availableCurrencies = [...AVAILABLE_CURRENCIES];
   isOcrPrefilled = signal(false);
@@ -142,6 +146,7 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
 
   ngOnInit(): void {
     this.updateMissionBounds();
+    this.foreignCurrency.set(this.defaultCurrency);
     this.initForm();
     this.setupCategoryChangeListener();
     this.setupIssuedDateChangeListener();
@@ -214,10 +219,10 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
         if (!currency) {
           return;
         }
+        this.defaultCurrency = currency;
         if (!this.availableCurrencies.includes(currency)) {
           this.availableCurrencies = [...this.availableCurrencies, currency].sort();
         }
-        this.defaultCurrency = currency;
         if (this.hasExplicitCurrencySelection) {
           return;
         }

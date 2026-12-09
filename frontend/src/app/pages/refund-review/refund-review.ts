@@ -1,21 +1,26 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { DatePipe, DecimalPipe, Location, NgTemplateOutlet, formatDate } from '@angular/common';
+import { AsyncPipe, DatePipe, DecimalPipe, Location, NgTemplateOutlet, formatDate } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Topbar } from '../../components/topbar/topbar';
-import { ExpenseCategory, RefundApprovePayload, RefundItemDTO, RefundReviewDTO, RefundStatus } from '../../core/models';
+import { CurrencyConversionDTO, ExpenseCategory, RefundApprovePayload, RefundItemDTO, RefundReviewDTO, RefundStatus } from '../../core/models';
 import { RefundService } from '../../services/refund.service';
+import { Observable, forkJoin, of } from 'rxjs';
+import { map, shareReplay } from 'rxjs/operators';
 import { ToastService } from '../../services/toast.service';
 import { ReceiptViewer } from '../../components/receipt-viewer/receipt-viewer';
+import { CurrencyService, FavouriteMoney } from '../../services/currency.service';
+import { FavouriteMoneyPipe } from '../../pipes/favourite-money.pipe';
 
 @Component({
   selector: 'app-refund-review',
-  imports: [Topbar, DatePipe, DecimalPipe, NgTemplateOutlet, ReceiptViewer],
+  imports: [AsyncPipe, Topbar, DatePipe, DecimalPipe, FavouriteMoneyPipe, NgTemplateOutlet, ReceiptViewer],
   templateUrl: './refund-review.html',
   styleUrl: './refund-review.scss',
 })
 export class RefundReview {
   private route = inject(ActivatedRoute);
   private refundService = inject(RefundService);
+  private currencyService = inject(CurrencyService);
   private toastService = inject(ToastService);
   private location = inject(Location);
   private router = inject(Router);
@@ -23,7 +28,7 @@ export class RefundReview {
   readonly ExpenseCategory = ExpenseCategory;
   readonly skeletonRows = [1, 2, 3];
 
-    // Etichette dei campi che l'utente può aver corretto rispetto all'OCR.
+  // Etichette dei campi che l'utente può aver corretto rispetto all'OCR.
   readonly fieldLabels: Record<string, string> = {
     category: 'Category', subtype: 'Type', description: 'Description', starts_at: 'Date',
     ends_at: 'End date', requested_amount: 'Amount', itinerary_from: 'From', itinerary_to: 'To',
@@ -57,18 +62,34 @@ export class RefundReview {
     return items.some((item) => this.fullRefundIds().has(item.id) || this.isItemPartialRefund(item));
   });
 
-  readonly totalRequested = computed(() =>
-    (this.refund()?.items ?? []).reduce((sum, item) => sum + Number(item.requestedAmount), 0)
+  readonly totalRequestedInFavourite = computed(() =>
+    this.totalInFavouriteCurrency(
+      (this.refund()?.items ?? []).map((item) => ({
+        amount: item.requestedAmount,
+        currency: item.currency,
+      }))
+    )
   );
 
-  readonly totalRefund = computed(() =>
-    Object.values(this.refundableAmounts()).reduce((sum, value) => sum + value, 0)
-  );
-
-  readonly exceedsEstimatedCost = computed(() => {
-    const refund = this.refund();
-    return !!refund && this.totalRequested() > Number(refund.mission.estimatedCost);
+  readonly totalRefundInFavourite = computed(() => {
+    const refundableAmounts = this.refundableAmounts();
+    return this.totalInFavouriteCurrency(
+      (this.refund()?.items ?? []).map((item) => ({
+        amount: refundableAmounts[item.id] ?? 0,
+        currency: item.currency,
+      }))
+    );
   });
+
+  readonly totalRequestedInEur = computed(() =>
+    this.totalInEur(
+      (this.refund()?.items ?? []).map((item) => ({
+        amount: item.requestedAmount,
+        currency: item.currency,
+        issuedDate: item.startsAt.slice(0, 10),
+      }))
+    )
+  );
 
   readonly editedCount = computed(() =>
     (this.refund()?.items ?? []).filter((item) => this.editedList(item).length > 0).length
@@ -87,6 +108,10 @@ export class RefundReview {
       return !this.isNegative(item) && !this.exceedsRequested(item);
     })
   );
+
+  exceedsEstimatedCost(totalRequestedInEur: number, estimatedCost: number | string): boolean {
+    return totalRequestedInEur > Number(estimatedCost);
+  }
 
   constructor() {
     const id = this.route.snapshot.paramMap.get('id')!;
@@ -249,7 +274,7 @@ export class RefundReview {
     this.receipt.set(null);
   }
 
-    goBack(): void {
+  goBack(): void {
     if (window.history.length > 1) {
       this.location.back();
     } else {
@@ -262,7 +287,60 @@ export class RefundReview {
     const text = value.replace(/_/g, ' ').toLowerCase();
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
-    // True se l'utente ha modificato almeno uno dei campi indicati rispetto a quanto letto dall'OCR.
+
+  private totalInFavouriteCurrency(
+    items: Array<{ amount: number | string; currency: string }>
+  ): Observable<FavouriteMoney> {
+    const currency = this.currencyService.getFavouriteCurrency();
+    const symbol = this.currencyService.getCurrencySymbol(currency);
+    if (items.length === 0) {
+      return of({ amount: 0, currency, symbol });
+    }
+
+    return forkJoin(
+      items.map((item) => this.currencyService.convertCurrencyToFavourite(item.amount, item.currency))
+    ).pipe(
+      map((conversions) => ({
+        amount: Number(
+          conversions.reduce((total, conversion) => total + conversion.convertedAmount, 0).toFixed(2)
+        ),
+        currency,
+        symbol,
+      }))
+    );
+  }
+
+  private totalInEur(
+    items: Array<{ amount: number | string; currency: string; issuedDate: string }>
+  ): Observable<number> {
+    if (items.length === 0) {
+      return of(0);
+    }
+
+    const rates = new Map<string, Observable<CurrencyConversionDTO>>();
+    const convertedAmounts = items.map((item) => {
+      const key = `${item.currency}|${item.issuedDate}`;
+      let rate = rates.get(key);
+      if (!rate) {
+        rate = this.refundService
+          .convertCurrencyToEur(1, item.currency, item.issuedDate)
+          .pipe(shareReplay({ bufferSize: 1, refCount: false }));
+        rates.set(key, rate);
+      }
+
+      return rate.pipe(
+        map((conversion) =>
+          Number((Number(item.amount) * Number(conversion.rate)).toFixed(2))
+        )
+      );
+    });
+
+    return forkJoin(convertedAmounts).pipe(
+      map((amounts) => Number(amounts.reduce((total, amount) => total + amount, 0).toFixed(2)))
+    );
+  }
+
+  // True se l'utente ha modificato almeno uno dei campi indicati rispetto a quanto letto dall'OCR.
   isEdited(item: RefundItemDTO, ...fields: string[]): boolean {
     return fields.some((field) => field in (item.editedFields ?? {}));
   }

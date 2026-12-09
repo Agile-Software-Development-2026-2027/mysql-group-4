@@ -1,10 +1,11 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { AsyncPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { Topbar } from '../../components/topbar/topbar';
 import { RefundService } from '../../services/refund.service';
 import { RefundOverviewDTO, RefundStatus } from '../../core/models';
+import { FavouriteMoneyPipe } from '../../pipes/favourite-money.pipe';
 
 type Tab = 'all' | 'pending' | 'approved';
 
@@ -17,7 +18,7 @@ interface RefundRow {
 @Component({
   selector: 'app-refund-overview',
   standalone: true,
-  imports: [Topbar, DatePipe, DecimalPipe, RouterLink],
+  imports: [AsyncPipe, Topbar, DatePipe, DecimalPipe, FavouriteMoneyPipe, RouterLink],
   templateUrl: './refund-overview.html',
   styleUrl: './refund-overview.scss',
 })
