@@ -1,5 +1,6 @@
 import io
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -643,9 +644,8 @@ class RefundService:
         else:
             requested_amount = raw_amount.quantize(Decimal("0.01"))
 
-        description = (extracted.description or extracted.merchant or "Pending review").strip()[:255]
-        if not description:
-            description = "Pending review"
+        base_desc = (extracted.description or extracted.merchant or "Pending review").strip() or "Pending review"
+        description = self._append_conversion_note(base_desc, extracted, requested_amount)
 
         item = RefundItem(
             refund_request_id=refund_request_id,
@@ -668,6 +668,33 @@ class RefundService:
         # Salviamo cosa ha letto l'OCR, per mostrare all'admin le eventuali correzioni dell'utente.
         item.ocr_original = item.ocr_snapshot()
         return item
+
+    @staticmethod
+    def _append_conversion_note(
+        description: str,
+        extracted: ReceiptAutocompleteDTO,
+        converted_eur: Decimal,
+    ) -> str:
+        """Strip existing conversion tags and append a single conversion note if converted from non-EUR."""
+        clean_base = re.sub(r"\s*\[Converted(?:\s+from|:)[^\]]+\]", "", description).strip()
+        currency = (extracted.currency or "").strip().upper()
+        if (
+            not currency
+            or currency == "EUR"
+            or extracted.converted_amount_eur is None
+            or extracted.amount is None
+            or extracted.exchange_rate is None
+        ):
+            return (clean_base or "Pending review")[:255]
+
+        note = (
+            f"[Converted: {extracted.amount:.2f} {currency} \u2192 "
+            f"\u20ac{converted_eur:.2f} (1 {currency} = {extracted.exchange_rate} EUR)]"
+        )
+        max_base = max(0, 255 - len(note) - 1)
+        if clean_base:
+            return f"{clean_base[:max_base].rstrip()} {note}"
+        return note[:255]
 
     async def _cleanup_minio_objects(self, object_names: list[str]) -> None:
         for object_name in object_names:
