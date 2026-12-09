@@ -412,6 +412,11 @@
                 <button class="btn btn--outline btn--sm" type="button" (click)="rerunEditAutofill()">Re-run autofill</button>
               </div>
             }
+            @if (isEditOcrPrefilled()) {
+              <div class="ocr-prefilled-alert" role="status">
+                Fields were auto-filled from your receipt. Please review and correct any inaccurate values before saving.
+              </div>
+            }
             <div class="detail-grid">
               <div class="form-group">
                 <label for="editCategory">Expense Category *</label>
