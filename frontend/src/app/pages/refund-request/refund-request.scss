@@ -241,6 +241,14 @@ app-add-refund-item-modal, app-add-multiple-receipts-model { display: flex; flex
 .file-viewer { flex: 1; min-block-size: 400px; border-radius: var(--rr-radius); overflow: hidden; }
 
 .form-pane { display: flex; flex-direction: column; padding: 24px; overflow-y: auto; }
+.ocr-conversion-banner {
+  margin-bottom: 16px; padding: 10px 14px; background: #fefce8;
+  border-left: 4px solid #eab308; color: #854d0e; font-size: 0.85rem; border-radius: 4px;
+}
+.ocr-prefilled-alert {
+  margin-bottom: 16px; padding: 10px 14px; background: #fde8e8;
+  border-left: 4px solid var(--rr-primary); color: #9b1c1c; font-size: 0.85rem; border-radius: 2px;
+}
 .detail-grid { display: flex; flex-direction: column; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .amount-row { grid-template-columns: 2fr 1fr; }

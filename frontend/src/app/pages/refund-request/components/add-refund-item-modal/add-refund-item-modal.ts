@@ -108,6 +108,7 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
   isOcrPrefilled = signal(false);
   isExtractingOcr = signal(false);
   ocrRawText = signal<string | null>(null);
+  private uploadSub: Subscription | null = null;
   private ocrSnapshot: { value: any; amountEur: number | null } | null = null;
   receiptRotation = signal(0);
   private lastAutofillRotation = signal<number | null>(null);
@@ -154,6 +155,7 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.cancelPendingRequests();
     this.converter.reset();
     this.cancelOcr();
     this.cleanPreviews();
@@ -546,13 +548,16 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
       return;
     }
 
+    this.cancelPendingRequests();
+    this.uploadedReceipt.set(null);
+    this.resetFormForNewReceipt();
     this.cleanPreviews();
     this.selectedFile.set(file);
     this.uploadError.set(null);
     this.receiptRotation.set(0);
     this.lastAutofillRotation.set(null);
 
-    const isPdfFile = fileName.endsWith('.pdf');
+    const isPdfFile = fileName.endsWith('.pdf') || file.type === 'application/pdf';
     this.isPdf.set(isPdfFile);
 
     const localUrl = URL.createObjectURL(file);
@@ -617,6 +622,7 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
     this.lastAutofillRotation.set(rotation);
     this.ocrSubscription = this.refundService.extractReceipt(this.refundId, file, rotation).subscribe({
       next: (dto: ReceiptAutocompleteDTO) => {
+        this.ocrSubscription = null;
         this.isExtractingOcr.set(false);
         this.ocrSnapshot = null;
         if (dto.rawText) {
@@ -632,6 +638,7 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
           this.hasExplicitCurrencySelection = true;
           this.foreignCurrency.set(currency);
         } else {
+          this.hasExplicitCurrencySelection = false;
           this.foreignCurrency.set(this.defaultCurrency);
         }
         this.form.patchValue({ currency: 'EUR' });
@@ -667,6 +674,7 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
         );
       },
       error: (err) => {
+        this.ocrSubscription = null;
         this.isExtractingOcr.set(false);
         console.warn('AI receipt extraction skipped/failed:', err);
         this.toastService.showWarning(autofillErrorMessage(err), 'AI Auto-Fill');
@@ -675,14 +683,17 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
   }
 
   private uploadToMinio(file: File): void {
+    this.uploadSub?.unsubscribe();
     this.isUploading.set(true);
-    this.refundService.uploadReceipt(this.refundId, file).subscribe({
+    this.uploadSub = this.refundService.uploadReceipt(this.refundId, file).subscribe({
       next: (uploadDto) => {
+        this.uploadSub = null;
         this.uploadedReceipt.set(uploadDto);
         this.isUploading.set(false);
         this.toastService.showSuccess('Receipt uploaded successfully.', 'Upload Completed');
       },
       error: (err) => {
+        this.uploadSub = null;
         this.isUploading.set(false);
         const errMsg = err?.error?.message ?? 'Failed to upload receipt to MinIO.';
         this.uploadError.set(errMsg);
@@ -691,22 +702,50 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
     });
   }
 
-  removeReceipt(): void {
-    this.cleanPreviews();
-    this.selectedFile.set(null);
-    this.uploadedReceipt.set(null);
-    this.uploadError.set(null);
+  private cancelPendingRequests(): void {
+    this.uploadSub?.unsubscribe();
+    this.uploadSub = null;
     this.cancelOcr();
+    this.isUploading.set(false);
+  }
+
+  private resetFormForNewReceipt(): void {
     this.isOcrPrefilled.set(false);
-    this.isExtractingOcr.set(false);
     this.ocrRawText.set(null);
     this.ocrSnapshot = null;
     this.receiptRotation.set(0);
     this.lastAutofillRotation.set(null);
-    this.converter.reset();
+    this.converter.reset(true, true);
     this.hasExplicitCurrencySelection = false;
     this.foreignCurrency.set(this.defaultCurrency);
-    this.form.patchValue({ requestedAmount: null, currency: 'EUR' });
+    this.form.reset(
+      {
+        category: ExpenseCategory.TRANSPORT,
+        subtype: ExpenseSubtype.TRAIN,
+        issuedDate: '',
+        itineraryFrom: '',
+        itineraryTo: '',
+        startsAt: '',
+        endsAt: '',
+        requestedAmount: null,
+        currency: 'EUR',
+        isTraceable: true,
+        description: '',
+      },
+      { emitEvent: false }
+    );
+    this.updateCategoryValidators(ExpenseCategory.TRANSPORT);
+    this.form.markAsPristine();
+    this.form.markAsUntouched();
+  }
+
+  removeReceipt(): void {
+    this.cancelPendingRequests();
+    this.cleanPreviews();
+    this.selectedFile.set(null);
+    this.uploadedReceipt.set(null);
+    this.uploadError.set(null);
+    this.resetFormForNewReceipt();
   }
 
 
@@ -726,6 +765,10 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
   // --- Form Submission ---
 
   submit(): void {
+    if (this.isUploading() || this.isExtractingOcr()) {
+      return;
+    }
+
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       this.toastService.showError('Please fix the highlighted errors before saving.', 'Invalid Form');

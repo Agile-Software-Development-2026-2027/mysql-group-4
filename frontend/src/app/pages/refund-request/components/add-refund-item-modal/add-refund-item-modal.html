@@ -80,9 +80,16 @@
                     Re-run autofill
                   }
                 </button>
-                <button class="btn btn--outline btn--sm" type="button" (click)="removeReceipt()">
+                <button class="btn btn--outline btn--sm" type="button" (click)="replaceFileInput.click()">
                   Replace
                 </button>
+                <input
+                  #replaceFileInput
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp"
+                  class="hidden-input"
+                  (change)="onFileInputChange($event)"
+                />
               </div>
             </div>
 
@@ -397,7 +404,7 @@
           class="btn btn-submit"
           type="button"
           (click)="submit()"
-          [disabled]="form.invalid || !uploadedReceipt() || isSubmitting() || isUploading() || isConvertingCurrency() || (foreignCurrency() !== 'EUR' && euroEquivalent() == null) || isEuroAmountOverLimit()"
+          [disabled]="form.invalid || !uploadedReceipt() || isSubmitting() || isUploading() || isExtractingOcr() || isConvertingCurrency() || (foreignCurrency() !== 'EUR' && euroEquivalent() == null) || isEuroAmountOverLimit()"
         >
           @if (isSubmitting()) {
             <span class="btn-spinner" aria-label="Saving..."></span>
