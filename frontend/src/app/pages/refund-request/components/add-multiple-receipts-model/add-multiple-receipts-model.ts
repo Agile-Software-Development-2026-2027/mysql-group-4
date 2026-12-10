@@ -21,13 +21,19 @@ interface EditableBox extends BoundingBoxDTO {
   uid: number;
 }
 
-type DragMode = 'move' | 'draw' | 'nw' | 'ne' | 'sw' | 'se';
+type ResizeHandle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'w' | 'e';
+
+type DragMode = 'move' | 'draw' | ResizeHandle;
 
 interface DragState {
   mode: DragMode;
   boxUid: number | null;
   startX: number;
   startY: number;
+  startClientX: number;
+  startClientY: number;
+  lastClientX: number;
+  lastClientY: number;
   originBox?: EditableBox;
 }
 
@@ -44,6 +50,7 @@ export class AddMultipleReceiptsModel implements OnDestroy {
   @Output() itemsCreated = new EventEmitter<RefundItemDTO[]>();
   @Output() closed = new EventEmitter<void>();
 
+  @ViewChild('canvasWrapper') canvasWrapperRef?: ElementRef<HTMLDivElement>;
   @ViewChild('overlaySvg') overlaySvgRef?: ElementRef<SVGSVGElement>;
 
   private refundService = inject(RefundService);
@@ -52,6 +59,7 @@ export class AddMultipleReceiptsModel implements OnDestroy {
   private static readonly MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
   private nextUid = 1;
   private dragState: DragState | null = null;
+  private autoScrollRafId: number | null = null;
 
   selectedFile = signal<File | null>(null);
   previewUrl = signal<string | null>(null);
@@ -73,6 +81,7 @@ export class AddMultipleReceiptsModel implements OnDestroy {
   );
 
   ngOnDestroy(): void {
+    this.cancelAutoScroll();
     this.dragState = null;
     this.isDraggingBox.set(false);
     this.revokePreviewUrl();
@@ -287,7 +296,7 @@ export class AddMultipleReceiptsModel implements OnDestroy {
     return Math.max(14, Math.round(base * 0.022));
   }
 
-  private getSvgPoint(event: PointerEvent): { x: number; y: number } {
+  private getSvgPoint(clientX: number, clientY: number): { x: number; y: number } {
     const svg = this.overlaySvgRef?.nativeElement;
     if (!svg) return { x: 0, y: 0 };
     const rect = svg.getBoundingClientRect();
@@ -295,15 +304,15 @@ export class AddMultipleReceiptsModel implements OnDestroy {
     const scaleX = this.imageWidth() / rect.width;
     const scaleY = this.imageHeight() / rect.height;
     return {
-      x: Math.max(0, Math.min(this.imageWidth(), (event.clientX - rect.left) * scaleX)),
-      y: Math.max(0, Math.min(this.imageHeight(), (event.clientY - rect.top) * scaleY)),
+      x: Math.max(0, Math.min(this.imageWidth(), (clientX - rect.left) * scaleX)),
+      y: Math.max(0, Math.min(this.imageHeight(), (clientY - rect.top) * scaleY)),
     };
   }
 
   onSvgPointerDown(event: PointerEvent): void {
     if (!event.isPrimary || event.button !== 0 || this.isProcessing()) return;
     event.preventDefault();
-    const pt = this.getSvgPoint(event);
+    const pt = this.getSvgPoint(event.clientX, event.clientY);
     const created: EditableBox = {
       uid: this.nextUid++,
       x: Math.round(pt.x),
@@ -319,6 +328,10 @@ export class AddMultipleReceiptsModel implements OnDestroy {
       boxUid: created.uid,
       startX: pt.x,
       startY: pt.y,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      lastClientX: event.clientX,
+      lastClientY: event.clientY,
     };
     this.isDraggingBox.set(true);
   }
@@ -328,28 +341,36 @@ export class AddMultipleReceiptsModel implements OnDestroy {
     if (!event.isPrimary || event.button !== 0 || this.isProcessing()) return;
     event.preventDefault();
     this.selectedBoxUid.set(box.uid);
-    const pt = this.getSvgPoint(event);
+    const pt = this.getSvgPoint(event.clientX, event.clientY);
     this.dragState = {
       mode: 'move',
       boxUid: box.uid,
       startX: pt.x,
       startY: pt.y,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      lastClientX: event.clientX,
+      lastClientY: event.clientY,
       originBox: { ...box },
     };
     this.isDraggingBox.set(true);
   }
 
-  onHandlePointerDown(box: EditableBox, handle: 'nw' | 'ne' | 'sw' | 'se', event: PointerEvent): void {
+  onHandlePointerDown(box: EditableBox, handle: ResizeHandle, event: PointerEvent): void {
     event.stopPropagation();
     if (!event.isPrimary || event.button !== 0 || this.isProcessing()) return;
     event.preventDefault();
     this.selectedBoxUid.set(box.uid);
-    const pt = this.getSvgPoint(event);
+    const pt = this.getSvgPoint(event.clientX, event.clientY);
     this.dragState = {
       mode: handle,
       boxUid: box.uid,
       startX: pt.x,
       startY: pt.y,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      lastClientX: event.clientX,
+      lastClientY: event.clientY,
       originBox: { ...box },
     };
     this.isDraggingBox.set(true);
@@ -365,11 +386,20 @@ export class AddMultipleReceiptsModel implements OnDestroy {
       return;
     }
 
-    const pt = this.getSvgPoint(event);
+    this.dragState.lastClientX = event.clientX;
+    this.dragState.lastClientY = event.clientY;
+    this.applyDragAtClientPoint(event.clientX, event.clientY);
+    this.updateAutoScroll();
+  }
+
+  private applyDragAtClientPoint(clientX: number, clientY: number): void {
+    const state = this.dragState;
+    if (!state || state.boxUid === null) return;
+
+    const pt = this.getSvgPoint(clientX, clientY);
     const imgW = this.imageWidth();
     const imgH = this.imageHeight();
     const minSize = 20;
-    const state = this.dragState;
 
     this.boxes.update((list) =>
       list.map((b) => {
@@ -398,16 +428,16 @@ export class AddMultipleReceiptsModel implements OnDestroy {
         let right = orig.x + orig.width;
         let bottom = orig.y + orig.height;
 
-        if (state.mode === 'nw' || state.mode === 'sw') {
+        if (state.mode === 'nw' || state.mode === 'sw' || state.mode === 'w') {
           left = Math.max(0, Math.min(right - minSize, orig.x + dx));
         }
-        if (state.mode === 'ne' || state.mode === 'se') {
+        if (state.mode === 'ne' || state.mode === 'se' || state.mode === 'e') {
           right = Math.min(imgW, Math.max(left + minSize, orig.x + orig.width + dx));
         }
-        if (state.mode === 'nw' || state.mode === 'ne') {
+        if (state.mode === 'nw' || state.mode === 'ne' || state.mode === 'n') {
           top = Math.max(0, Math.min(bottom - minSize, orig.y + dy));
         }
-        if (state.mode === 'sw' || state.mode === 'se') {
+        if (state.mode === 'sw' || state.mode === 'se' || state.mode === 's') {
           bottom = Math.min(imgH, Math.max(top + minSize, orig.y + orig.height + dy));
         }
 
@@ -422,6 +452,95 @@ export class AddMultipleReceiptsModel implements OnDestroy {
     );
   }
 
+  private computeAxisScrollDelta(
+    pointerPos: number,
+    startPos: number,
+    edgeStart: number,
+    edgeEnd: number,
+    scrollPos: number,
+    maxScroll: number
+  ): number {
+    if (maxScroll <= 0) return 0;
+    const threshold = 36;
+    const maxStep = 14;
+    if (
+      (pointerPos > edgeEnd || (pointerPos > edgeEnd - threshold && pointerPos > startPos)) &&
+      scrollPos < maxScroll
+    ) {
+      const ratio = Math.min(1, (pointerPos - (edgeEnd - threshold)) / threshold);
+      return Math.max(2, Math.round(ratio * maxStep));
+    }
+    if (
+      (pointerPos < edgeStart || (pointerPos < edgeStart + threshold && pointerPos < startPos)) &&
+      scrollPos > 0
+    ) {
+      const ratio = Math.min(1, (edgeStart + threshold - pointerPos) / threshold);
+      return -Math.max(2, Math.round(ratio * maxStep));
+    }
+    return 0;
+  }
+
+  private getAutoScrollDelta(state: DragState): { dx: number; dy: number } {
+    const wrapper = this.canvasWrapperRef?.nativeElement;
+    if (!wrapper) return { dx: 0, dy: 0 };
+    const rect = wrapper.getBoundingClientRect();
+    return {
+      dx: this.computeAxisScrollDelta(
+        state.lastClientX,
+        state.startClientX,
+        rect.left,
+        rect.right,
+        wrapper.scrollLeft,
+        wrapper.scrollWidth - wrapper.clientWidth
+      ),
+      dy: this.computeAxisScrollDelta(
+        state.lastClientY,
+        state.startClientY,
+        rect.top,
+        rect.bottom,
+        wrapper.scrollTop,
+        wrapper.scrollHeight - wrapper.clientHeight
+      ),
+    };
+  }
+
+  private updateAutoScroll(): void {
+    const state = this.dragState;
+    if (!state) {
+      this.cancelAutoScroll();
+      return;
+    }
+
+    const { dx, dy } = this.getAutoScrollDelta(state);
+    if (dx === 0 && dy === 0) {
+      this.cancelAutoScroll();
+      return;
+    }
+
+    if (this.autoScrollRafId !== null) return;
+    this.autoScrollRafId = requestAnimationFrame(() => {
+      this.autoScrollRafId = null;
+      const active = this.dragState;
+      const wrapper = this.canvasWrapperRef?.nativeElement;
+      if (!active || !wrapper) return;
+
+      const delta = this.getAutoScrollDelta(active);
+      if (delta.dx === 0 && delta.dy === 0) return;
+
+      wrapper.scrollLeft += delta.dx;
+      wrapper.scrollTop += delta.dy;
+      this.applyDragAtClientPoint(active.lastClientX, active.lastClientY);
+      this.updateAutoScroll();
+    });
+  }
+
+  private cancelAutoScroll(): void {
+    if (this.autoScrollRafId !== null) {
+      cancelAnimationFrame(this.autoScrollRafId);
+      this.autoScrollRafId = null;
+    }
+  }
+
   @HostListener('window:pointerup')
   @HostListener('window:pointercancel')
   @HostListener('window:blur')
@@ -430,6 +549,7 @@ export class AddMultipleReceiptsModel implements OnDestroy {
   }
 
   private finishDrag(): void {
+    this.cancelAutoScroll();
     if (!this.dragState) return;
     const state = this.dragState;
     this.dragState = null;
