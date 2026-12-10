@@ -656,9 +656,10 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
           value: this.form.getRawValue(),
           amountEur: dto.convertedAmountEur ?? dto.amount ?? null,
         };
-        if (dto.convertedAmountEur && dto.exchangeRate) {
+        const effectiveCurrency = currency ?? this.foreignCurrency();
+        if (effectiveCurrency !== 'EUR' && dto.convertedAmountEur && dto.exchangeRate) {
           this.converter.applyPrefilled(
-            currency ?? 'EUR',
+            effectiveCurrency,
             dto.amount ?? 0,
             dto.convertedAmountEur,
             dto.exchangeRate,
@@ -779,7 +780,7 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
       return;
     }
 
-    if (this.foreignCurrency() !== 'EUR' && (this.isConvertingCurrency() || this.euroEquivalent() == null)) {
+    if (this.foreignCurrency() !== 'EUR' && (this.converter.hasPendingConversion() || this.euroEquivalent() == null)) {
       this.toastService.showError(
         'Convert the receipt amount to EUR before saving.',
         'Currency Conversion Required'

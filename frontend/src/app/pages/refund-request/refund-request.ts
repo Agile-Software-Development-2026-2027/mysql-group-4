@@ -319,6 +319,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     this.scheduleEditConvert(350);
   }
   onEditConversionDateChange(value: string): void {
+    this.editConverter.lockedNote.set(null);
     this.editConversionDate.set(value);
     this.editConverter.deferCheck(() => this.scheduleEditConvert(0));
   }
@@ -646,7 +647,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     if (
       !current || !refundId || this.editForm.invalid || this.isSaving() || this.isEditAutofilling() || !this.isDraft() ||
       !this.isEditDateOkForSave() || this.isEditEuroAmountOverLimit() ||
-      (this.editForeignCurrency() !== 'EUR' && (this.isEditConverting() || this.editEuroEquivalent() == null))
+      (this.editForeignCurrency() !== 'EUR' && (this.editConverter.hasPendingConversion() || this.editEuroEquivalent() == null))
     ) {
       this.editForm.markAllAsTouched();
       return;
@@ -764,9 +765,11 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
         }
         const issued = patch.issuedDate ?? patch.startsAt?.slice(0, 10);
         if (issued && issued <= this.editMaxConversionDate()) this.editConversionDate.set(issued);
-        if (patch.requestedAmount != null || currency) this.editConverter.lockedNote.set(null);
-
         const foreign = this.editForeignCurrency();
+        if (patch.requestedAmount != null || currency || issued || foreign !== 'EUR') {
+          this.editConverter.lockedNote.set(null);
+        }
+
         if (foreign !== 'EUR' && dto.convertedAmountEur && dto.exchangeRate && dto.amount != null) {
           this.editConverter.applyPrefilled(foreign, dto.amount, dto.convertedAmountEur, dto.exchangeRate, dto.issuedDate);
         } else {

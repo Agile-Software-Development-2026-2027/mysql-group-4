@@ -4,6 +4,12 @@ import { RefundService } from '../../services/refund.service';
 
 const NOTE_RE = /\s*\[Converted(?:\s+from|:)[^\]]+\]/g;
 
+export function formatConversionNote(conv: CurrencyConversionDTO): string {
+  const orig = Number(conv.originalAmount).toFixed(2);
+  const eur = Number(conv.convertedAmount).toFixed(2);
+  return `[Converted: ${orig} ${conv.originalCurrency} → €${eur} (1 ${conv.originalCurrency} = ${conv.rate} EUR)]`;
+}
+
 export class CurrencyConverter {
   readonly currency = signal<string>('EUR');
   readonly euroEquivalent = signal<number | null>(null);
@@ -14,11 +20,9 @@ export class CurrencyConverter {
   readonly formattedNote = computed(() => {
     const conv = this.conversionInfo();
     if (conv && conv.originalCurrency !== 'EUR') {
-      const orig = Number(conv.originalAmount).toFixed(2);
-      const eur = Number(conv.convertedAmount).toFixed(2);
-      return `[Converted: ${orig} ${conv.originalCurrency} → €${eur} (1 ${conv.originalCurrency} = ${conv.rate} EUR)]`;
+      return formatConversionNote(conv);
     }
-    return this.lockedNote();
+    return this.currency() === 'EUR' ? this.lockedNote() : null;
   });
 
   private rateCache = new Map<string, number>();
@@ -41,15 +45,25 @@ export class CurrencyConverter {
     if (clearLocked) this.lockedNote.set(null);
   }
 
-  splitDescription(raw: string): string {
-    const match = raw.match(NOTE_RE);
+  hasPendingConversion(): boolean {
+    return this.isConverting() || this.timer !== null;
+  }
+
+  splitDescription(raw: string | null | undefined): string {
+    const text = raw ?? '';
+    const match = text.match(NOTE_RE);
     this.lockedNote.set(match ? match[match.length - 1].trim() : null);
-    return raw.replace(NOTE_RE, '').trim();
+    return text.replace(NOTE_RE, '').trim();
   }
 
   applyPrefilled(currency: string, originalAmount: number, convertedAmount: number, rate: number, issuedDate?: string | null): void {
     this.reset(false);
-    if (issuedDate && currency !== 'EUR') this.rateCache.set(`${currency}|${issuedDate}`, Number(rate));
+    if (!currency || currency === 'EUR') {
+      this.conversionInfo.set(null);
+      this.euroEquivalent.set(convertedAmount);
+      return;
+    }
+    if (issuedDate) this.rateCache.set(`${currency}|${issuedDate}`, Number(rate));
     this.conversionInfo.set({ originalCurrency: currency, originalAmount, convertedAmount, rate });
     this.euroEquivalent.set(convertedAmount);
   }
@@ -108,8 +122,8 @@ export class CurrencyConverter {
     });
   }
 
-  appendNote(description: string): string {
-    const base = description.replace(NOTE_RE, '').trim();
+  appendNote(description: string | null | undefined): string {
+    const base = (description ?? '').replace(NOTE_RE, '').trim();
     const note = this.formattedNote();
     if (!note) return base.slice(0, 255);
     const maxBase = Math.max(0, 255 - note.length - 1);
