@@ -18,6 +18,7 @@ import { AddRefundItemModal } from './components/add-refund-item-modal/add-refun
 import { AddMultipleReceiptsModel } from './components/add-multiple-receipts-model/add-multiple-receipts-model';
 import { API_CONFIG } from '../../core/config/api.config';
 import { AVAILABLE_CURRENCIES, ExpenseCategory, ExpenseSubtype, MAX_EXPENSE_AMOUNT_EUR, MissionDTO, ReceiptAutocompleteDTO, RefundItemDTO, RefundItemFilterPayload, RefundItemUpdatePayload, RefundRequestDTO, RefundStatus } from '../../core/models';
+import { AuthService } from '../../services/auth.service';
 import { RefundService } from '../../services/refund.service';
 import { ToastService } from '../../services/toast.service';
 import { CurrencyConverter } from './currency-converter';
@@ -38,6 +39,7 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
   private location = inject(Location);
   private http = inject(HttpClient);
   private fb = inject(FormBuilder);
+  private authService = inject(AuthService);
   private refundService = inject(RefundService);
   private toastService = inject(ToastService);
 
@@ -82,6 +84,8 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
   readonly receiptPreview = signal<{ fileURL: string; isPdf: boolean; filename: string } | null>(null);
   readonly replacementFile = signal<File | null>(null);
   readonly isEditOcrPrefilled = signal(false);
+  readonly favouriteCurrency =
+    this.authService.getUser()?.favouriteCurrency?.trim().toUpperCase() || 'EUR';
   private defaultCurrency = 'EUR';
   readonly receiptRotation = signal(0);
   readonly isEditAutofilling = signal(false);
@@ -349,11 +353,30 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
     this.replacementFile.set(null);
     this.resetEditReceiptState();
     this.editConverter.reset(true, true);
-    this.editForeignCurrency.set('EUR');
+    const cleanDesc = this.editConverter.splitDescription(item.description);
+    const parsedConv = this.editConverter.parseLockedConversion();
     const maxDate = this.editMaxConversionDate();
     const itemDate = item.startsAt?.slice(0, 10);
-    this.editConversionDate.set(itemDate && itemDate <= maxDate ? itemDate : maxDate);
-    this.editEuroEquivalent.set(Number(item.requestedAmount));
+    const convDate = itemDate && itemDate <= maxDate ? itemDate : maxDate;
+    this.editConversionDate.set(convDate);
+
+    if (parsedConv && parsedConv.originalCurrency !== 'EUR') {
+      if (!this.availableCurrencies.includes(parsedConv.originalCurrency)) {
+        this.availableCurrencies = [...this.availableCurrencies, parsedConv.originalCurrency].sort();
+      }
+      this.editForeignCurrency.set(parsedConv.originalCurrency);
+      this.editConverter.applyPrefilled(
+        parsedConv.originalCurrency,
+        parsedConv.originalAmount,
+        Number(item.requestedAmount),
+        parsedConv.rate,
+        convDate
+      );
+    } else {
+      this.editForeignCurrency.set('EUR');
+      this.editEuroEquivalent.set(Number(item.requestedAmount));
+    }
+
     this.editForm.reset({
       category: item.category,
       subtype: item.subtype ?? null,
@@ -361,9 +384,9 @@ export class RefundRequestComponent implements OnInit, OnDestroy {
       itineraryTo: item.itineraryTo ?? '',
       startsAt: this.toInputDateTime(item.startsAt),
       endsAt: this.toInputDateTime(item.endsAt),
-      requestedAmount: Number(item.requestedAmount),
+      requestedAmount: parsedConv ? parsedConv.originalAmount : Number(item.requestedAmount),
       isTraceable: item.isTraceable,
-      description: this.editConverter.splitDescription(item.description),
+      description: cleanDesc,
     });
     this.updateFormValidators(item.category);
     if (!this.isDraft()) {

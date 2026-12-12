@@ -515,40 +515,51 @@
                   <select id="editCurrency" class="form-control" [value]="editForeignCurrency()"
                           [disabled]="!isDraft()" (change)="onEditCurrencyChange($any($event.target).value)">
                     @for (curr of availableCurrencies; track curr) {
-                      <option [value]="curr">{{ curr }}</option>
+                      <option [value]="curr" [selected]="curr === editForeignCurrency()">{{ curr }}</option>
                     }
                   </select>
                 </div>
               </div>
 
-              @if (editForeignCurrency() !== 'EUR') {
-                <div class="form-group">
-                  <label>Converted amount (shown in favourite currency; saved in EUR)</label>
-                  <div class="form-control eur-equivalent" role="status" aria-live="polite"
-                       [class.is-invalid]="editConversionError() || isEditEuroAmountOverLimit()">
-                    @if (isEditConverting()) {
-                      <span class="eur-equivalent__status">Converting...</span>
-                    } @else if (editConversionError()) {
-                      <span class="eur-equivalent__err">Conversion failed</span>
-                      <button type="button" class="eur-retry-btn" (click)="convertEditToEur()">Retry</button>
-                    } @else if (editEuroEquivalent() != null) {
-                      @if (editEuroEquivalent() | favouriteMoney | async; as equivalent) {
-                        <strong class="eur-equivalent__value">{{ equivalent.symbol }} {{ equivalent.amount | number:'1.2-2' }}</strong>
+              @if (editForeignCurrency() !== favouriteCurrency) {
+                <div class="form-row amount-row">
+                  <div class="form-group">
+                    <label>Converted amount</label>
+                    <div class="form-control eur-equivalent" role="status" aria-live="polite"
+                         [class.is-invalid]="editConversionError() || isEditEuroAmountOverLimit()">
+                      @if (isEditConverting()) {
+                        <span class="eur-equivalent__status">Converting...</span>
+                      } @else if (editConversionError()) {
+                        <span class="eur-equivalent__err">Conversion failed</span>
+                        <button type="button" class="eur-retry-btn" (click)="convertEditToEur()">Retry</button>
+                      } @else if (editEuroEquivalent() != null) {
+                        @if (editEuroEquivalent() | favouriteMoney | async; as equivalent) {
+                          <strong class="eur-equivalent__value">{{ equivalent.amount | number:'1.2-2' }}</strong>
+                        }
+                      } @else {
+                        <span class="eur-equivalent__empty">
+                          {{ !isEditConversionDateValid() ? 'Enter receipt issued date to convert' : 'Enter receipt amount to convert' }}
+                        </span>
                       }
-                      @if (editConversionInfo(); as conv) {
-                        <span class="eur-equivalent__rate">1 {{ conv.originalCurrency }} = {{ conv.rate }} EUR</span>
-                      }
-                    } @else {
-                      <span class="eur-equivalent__empty">
-                        {{ !isEditConversionDateValid() ? 'Enter receipt issued date to convert' : 'Enter receipt amount to convert' }}
-                      </span>
+                    </div>
+                    @if (isEditEuroAmountOverLimit()) {
+                      <span class="form-error">Cannot exceed € {{ maxExpenseAmountEur | number:'1.2-2' }}.</span>
+                    } @else if (editConversionError(); as err) {
+                      <span class="form-error">{{ err }}</span>
                     }
                   </div>
-                  @if (isEditEuroAmountOverLimit()) {
-                    <span class="form-error">Cannot exceed € {{ maxExpenseAmountEur | number:'1.2-2' }}.</span>
-                  } @else if (editConversionError(); as err) {
-                    <span class="form-error">{{ err }}</span>
-                  }
+                  <div class="form-group">
+                    <label>Converted currency</label>
+                    <div class="form-control eur-equivalent" aria-readonly="true">
+                      @if (editEuroEquivalent() != null) {
+                        @if (editEuroEquivalent() | favouriteMoney | async; as equivalent) {
+                          <strong class="eur-equivalent__value">{{ equivalent.currency }}</strong>
+                        }
+                      } @else {
+                        <span class="eur-equivalent__empty">{{ favouriteCurrency }}</span>
+                      }
+                    </div>
+                  </div>
                 </div>
               }
 

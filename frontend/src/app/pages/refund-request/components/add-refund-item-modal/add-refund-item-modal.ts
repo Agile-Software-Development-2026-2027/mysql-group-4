@@ -101,8 +101,9 @@ export class AddRefundItemModal implements OnInit, OnChanges, OnDestroy {
   readonly conversionInfo = this.converter.conversionInfo;
   readonly foreignCurrency = this.converter.currency;
   readonly euroEquivalent = this.converter.euroEquivalent;
-  private defaultCurrency =
+  readonly favouriteCurrency =
     this.authService.getUser()?.favouriteCurrency?.trim().toUpperCase() || 'EUR';
+  private defaultCurrency = this.favouriteCurrency;
   private hasExplicitCurrencySelection = false;
   availableCurrencies = [...AVAILABLE_CURRENCIES];
   isOcrPrefilled = signal(false);

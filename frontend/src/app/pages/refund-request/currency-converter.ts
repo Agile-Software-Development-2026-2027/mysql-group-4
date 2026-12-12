@@ -56,6 +56,20 @@ export class CurrencyConverter {
     return text.replace(NOTE_RE, '').trim();
   }
 
+  parseLockedConversion(): { originalAmount: number; originalCurrency: string; rate: number } | null {
+    const note = this.lockedNote();
+    if (!note) return null;
+    const mNew = note.match(/\[Converted:\s*([\d.]+)\s+([A-Z]{3})\s*→\s*€[\d.]+\s*\(1\s+[A-Z]{3}\s*=\s*([\d.]+)\s+EUR\)\]/);
+    if (mNew) {
+      return { originalAmount: Number(mNew[1]), originalCurrency: mNew[2], rate: Number(mNew[3]) };
+    }
+    const mOld = note.match(/\[Converted\s+from\s+([\d.]+)\s+([A-Z]{3})\s*@\s*([\d.]+)\]/);
+    if (mOld) {
+      return { originalAmount: Number(mOld[1]), originalCurrency: mOld[2], rate: Number(mOld[3]) };
+    }
+    return null;
+  }
+
   applyPrefilled(currency: string, originalAmount: number, convertedAmount: number, rate: number, issuedDate?: string | null): void {
     this.reset(false);
     if (!currency || currency === 'EUR') {
