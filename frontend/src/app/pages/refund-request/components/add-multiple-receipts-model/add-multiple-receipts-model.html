@@ -1,4 +1,4 @@
-<div [class.modal-backdrop]="!embedded" [class.embedded-host]="embedded" (click)="!embedded && close()">
+<div [class.modal-backdrop]="!embedded" [class.embedded-host]="embedded">
   <div [class.modal-dialog]="!embedded" [class.embedded-dialog]="embedded" (click)="$event.stopPropagation()" [attr.role]="embedded ? null : 'dialog'" [attr.aria-modal]="embedded ? null : 'true'" [attr.aria-labelledby]="embedded ? null : 'batchModalTitle'">
     @if (!embedded) {
       <header class="modal-header">
@@ -87,7 +87,7 @@
               <p>Detecting receipts in the file...</p>
             </div>
           } @else if (previewUrl() && imageWidth() > 0 && imageHeight() > 0) {
-            <div class="canvas-wrapper">
+            <div class="canvas-wrapper" #canvasWrapper>
               <div class="image-stage">
                 <img [src]="previewUrl()" alt="Uploaded receipts" class="stage-image" draggable="false" />
                 <svg
@@ -122,6 +122,34 @@
                       </text>
 
                       @if (selectedBoxUid() === box.uid) {
+                        <circle
+                          class="bbox-handle bbox-handle--n"
+                          [attr.cx]="box.x + box.width / 2"
+                          [attr.cy]="box.y"
+                          [attr.r]="handleRadius()"
+                          (pointerdown)="onHandlePointerDown(box, 'n', $event)"
+                        ></circle>
+                        <circle
+                          class="bbox-handle bbox-handle--s"
+                          [attr.cx]="box.x + box.width / 2"
+                          [attr.cy]="box.y + box.height"
+                          [attr.r]="handleRadius()"
+                          (pointerdown)="onHandlePointerDown(box, 's', $event)"
+                        ></circle>
+                        <circle
+                          class="bbox-handle bbox-handle--w"
+                          [attr.cx]="box.x"
+                          [attr.cy]="box.y + box.height / 2"
+                          [attr.r]="handleRadius()"
+                          (pointerdown)="onHandlePointerDown(box, 'w', $event)"
+                        ></circle>
+                        <circle
+                          class="bbox-handle bbox-handle--e"
+                          [attr.cx]="box.x + box.width"
+                          [attr.cy]="box.y + box.height / 2"
+                          [attr.r]="handleRadius()"
+                          (pointerdown)="onHandlePointerDown(box, 'e', $event)"
+                        ></circle>
                         <circle
                           class="bbox-handle bbox-handle--nw"
                           [attr.cx]="box.x"
@@ -167,7 +195,7 @@
           <div class="sidebar-header">
             <h4>Detected Receipts ({{ boxes().length }})</h4>
             <p class="sidebar-hint">
-              Drag any border to move it, drag the corners to resize, or click and drag on an empty area to draw a new border.
+              Drag any border to move it, drag the corners or sides to resize, or click and drag on an empty area to draw a new border.
             </p>
           </div>
 
